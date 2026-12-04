@@ -6,6 +6,11 @@ on:
     paths:
       - '.github/workflows/commercial-live-smoke.yml'
   workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact 40-character SHA of the main revision to verify
+        required: true
+        type: string
   schedule:
     - cron: '23 */6 * * *'
 
@@ -18,7 +23,17 @@ jobs:
     timeout-minutes: 10
     env:
       BASE_URL: https://jadeltechrd.com
+      EXPECTED_SHA: ${{ inputs.expected_sha }}
     steps:
+      - name: Validate exact main SHA for manual dispatch
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == "refs/heads/main" ]]
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$GITHUB_SHA" == "$EXPECTED_SHA" ]]
+
       - name: Wait for public deployment and verify HTTP/TLS
         shell: bash
         run: |
