@@ -674,6 +674,7 @@ test("fully gated live PayPal order creation uses live API without capture", asy
     PAYPAL_CLIENT_SECRET:"live-secret",
     PRODUCTION_AUTHORIZED:"true",
     MAX_AUTONOMOUS_CAPITAL_USD:"0",
+    PAYPAL_AUTOMATIC_CAPTURE_MAX_MINOR:"25000",
   }, {
     fetchImpl: async (url, options = {}) => {
       seen.push({ url:String(url), options });

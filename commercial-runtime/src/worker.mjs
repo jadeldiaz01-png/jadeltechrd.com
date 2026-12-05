@@ -402,7 +402,8 @@ function paypalAutomaticCaptureLimitMinor(env) {
   const value = String(env?.PAYPAL_AUTOMATIC_CAPTURE_MAX_MINOR || "").trim();
   if (!/^\d{1,10}$/.test(value)) return null;
   const amount = Number(value);
-  return Number.isSafeInteger(amount) && amount > 0 ? amount : null;
+  const valid = Number.isSafeInteger(amount) && amount > 0;
+  return valid && (paypalEnvironment(env) !== "live" || amount <= 25_000) ? amount : null;
 }
 
 function validatePayPalOrderCreation(env) {
@@ -1681,7 +1682,7 @@ export async function handleAdminPaymentOrderCreate(request, env, deps = {}) {
   }
   const providerEnabled = providerGate.enabled;
   const providerEnvironment = providerGate.environment;
-  if (providerEnabled && providerEnvironment === "live" && paypalAutomaticCaptureEnabled(env)) {
+  if (providerEnabled && providerEnvironment === "live") {
     const captureLimit = paypalAutomaticCaptureLimitMinor(env);
     const quoteAmount = Number(upfrontAmountMinor);
     if (captureLimit === null || !Number.isSafeInteger(quoteAmount) || quoteAmount <= 0 || quoteAmount > captureLimit) {

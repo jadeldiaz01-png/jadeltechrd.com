@@ -64,7 +64,7 @@ function baseEnv(db, overrides = {}) {
     PAYPAL_LIVE_ORDER_CREATION_ENABLED:"true",
     PRODUCTION_AUTHORIZED:"true",
     MAX_AUTONOMOUS_CAPITAL_USD:"0",
-    PAYPAL_AUTOMATIC_CAPTURE_MAX_MINOR:"50000",
+    PAYPAL_AUTOMATIC_CAPTURE_MAX_MINOR:"25000",
     DB:db,
     ...overrides,
   };
