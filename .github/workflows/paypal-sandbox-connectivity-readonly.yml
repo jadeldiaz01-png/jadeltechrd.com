@@ -1,0 +1,63 @@
+name: Sandbox PayPal and D1 connectivity (read only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact reviewed commit currently on protected main
+        required: true
+        type: string
+      confirmation:
+        description: Type VERIFY_SANDBOX_CONNECTIVITY_READ_ONLY
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paypal-d1-sandbox-connectivity
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: ${{ github.repository == 'jadeldiaz01-png/jadeltechrd.com' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && inputs.expected_sha == github.sha && inputs.confirmation == 'VERIFY_SANDBOX_CONNECTIVITY_READ_ONLY' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify exact protected main and isolated environment
+        env:
+          PREFLIGHT_GITHUB_TOKEN: ${{ github.token }}
+        run: python3 ops/sandbox-connectivity/verify-environment.py
+
+  read-only:
+    needs: verify
+    if: ${{ needs.verify.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    environment: paypal-d1-sandbox-connectivity
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Recheck exact protected main after approval
+        env:
+          PREFLIGHT_GITHUB_TOKEN: ${{ github.token }}
+        run: python3 ops/sandbox-connectivity/verify-environment.py
+      - name: Query Sandbox connectivity without writes
+        env:
+          JTD_SANDBOX_PAYPAL_CLIENT_ID: ${{ secrets.JTD_SANDBOX_PAYPAL_CLIENT_ID }}
+          JTD_SANDBOX_PAYPAL_CLIENT_SECRET: ${{ secrets.JTD_SANDBOX_PAYPAL_CLIENT_SECRET }}
+          JTD_SANDBOX_D1_READ_TOKEN: ${{ secrets.JTD_SANDBOX_D1_READ_TOKEN }}
+          JTD_SANDBOX_CF_ACCOUNT_ID: ${{ vars.JTD_SANDBOX_CF_ACCOUNT_ID }}
+          JTD_SANDBOX_D1_DATABASE_ID: ${{ vars.JTD_SANDBOX_D1_DATABASE_ID }}
+        run: node ops/sandbox-connectivity/probe.mjs --sandbox-read-only
