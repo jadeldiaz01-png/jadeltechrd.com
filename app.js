@@ -420,7 +420,7 @@
           <div>
             <div class="eyebrow">Pagos</div>
             <h2>Pago PayPal vinculado a una cotización aprobada.</h2>
-            <p>Primero envía tu solicitud para confirmar alcance, precio y entregables. El checkout PayPal LIVE no está habilitado. Puedes solicitar una cotización. No envíes dinero hasta recibir el checkout PayPal vinculado a tu cotización aprobada. Solo se marca PAID después de validar la firma del evento y conciliar orden, cotización, importe y moneda.</p>
+            <p>Primero envía tu solicitud para confirmar alcance, precio y entregables. El piloto de PayPal LIVE admite un pago único en USD de hasta US$250 por cotización aprobada. No hay suscripciones automáticas. No envíes dinero hasta recibir el checkout PayPal vinculado a tu cotización aprobada. Solo se marca PAID después de validar la firma del evento y conciliar orden, cotización, importe y moneda.</p>
           </div>
           <div class="payment-actions">
             <a class="button primary full" href="/solicitar-proyecto.html">Solicitar cotización</a>
@@ -442,16 +442,16 @@
             <div class="eyebrow">Infraestructura comercial</div>
             <h2>Solicitudes activas; verificación positiva del pago pendiente.</h2>
           </div>
-          <p>Recibimos solicitudes. El checkout PayPal LIVE no está habilitado y la primera conciliación positiva sigue pendiente.</p>
+          <p>Recibimos solicitudes para todos los servicios. El piloto de PayPal LIVE admite un pago único en USD de hasta US$250 por cotización aprobada. No hay suscripciones automáticas. Las cotizaciones fuera del piloto se revisan por separado.</p>
         </div>
         <div class="revenue-infra-grid reveal" aria-label="Capas de infraestructura para ingresos">
-          <article><span>01</span><strong>Checkout alojado</strong><p>Cuando esté habilitado, el checkout se vinculará a una cotización aprobada y requerirá autorización del comprador.</p><small>Captura LIVE deshabilitada</small></article>
+          <article><span>01</span><strong>Checkout alojado</strong><p>El enlace de pago se emite para una cotización aprobada. El comprador autoriza el pago en PayPal.</p><small>Piloto · un pago único por cotización</small></article>
           <article><span>02</span><strong>Intake verificable</strong><p>Formulario con Turnstile, límites, idempotencia y workflow durable antes de crear compromisos.</p><small>Activo con gates fail-closed</small></article>
           <article><span>03</span><strong>Ledger de pagos</strong><p>El webhook LIVE y el rechazo de firmas inválidas están verificados. La primera conciliación positiva con una captura real sigue pendiente antes de confirmar el ledger y la entrega.</p><small>Primera conciliación positiva pendiente</small></article>
           <article><span>04</span><strong>Operación de agentes</strong><p>Nexus coordina briefs, scoring, tareas y reportes; no ejecuta pagos salientes, contratos, publicaciones ni trading real.</p><small>Supervisado</small></article>
         </div>
         <div class="revenue-state-strip reveal">
-          <div><span>ACTIVO</span><strong>Catálogo y solicitudes habilitados; cobro LIVE pendiente</strong></div>
+          <div><span>ACTIVO</span><strong>Solicitudes abiertas · piloto PayPal LIVE hasta US$250</strong></div>
           <div><span>PRÓXIMO</span><strong>PayPal LIVE configurado · primera conciliación positiva pendiente</strong></div>
           <div><span>GATE</span><strong>Sin evidencia humana, no hay fulfillment automático</strong></div>
         </div>
