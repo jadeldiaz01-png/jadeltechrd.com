@@ -20,7 +20,7 @@ This changes source only. No merge, deploy, credential update, checkout activati
 
 - Run 47522630425 verified one completed Sandbox capture for US$250. The first certification attempt had a 404 during the resend sequence; the second reached the replay check but lacked the expected Worker log signal. The separate read-only D1 count job did not run. Neither attempt certified exactly-once delivery.
 - The replay check now matches a Sandbox-only hash of the verified event and capture together, after the duplicate was reconciled. It captures safe HTTP status codes for the provider response and fails closed on unproven delivery. A resend or telemetry observation alone is not sufficient: the separate D1 job must still report one event, one matched ledger entry and one matched settlement.
-- After approval of the new exact SHA, run only `auto_capture_certify` against the existing Sandbox order. This phase observes the completed capture and resends only its notification. Do not run `prepare`, `prepare_auto` or `capture_certify` again for this verification.
+- After approval of the new exact SHA, run only `replay_verify_only` against the existing Sandbox order. This phase observes the completed capture and resends only its notification. Do not run `prepare`, `prepare_auto` or `capture_certify` again for this verification.
 
 ## Durable receipt follow-up
 

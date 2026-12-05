@@ -24,6 +24,9 @@ test "$count" -le 1
 if [ "$count" = 1 ]; then
   database_id=$(jq -r --arg n "$SANDBOX_D1_NAME" '.result[] | select(.name==$n) | .uuid' <<<"$list")
   action=existing
+elif [ "$PHASE" = replay_verify_only ]; then
+  echo 'PAYPAL_SANDBOX_EXISTING_DATABASE_REQUIRED=YES' >&2
+  exit 2
 else
   request=$(jq -n --arg name "$SANDBOX_D1_NAME" '{name:$name}')
   created=$(curl --fail-with-body -sS -X POST \
@@ -58,9 +61,10 @@ pushd commercial-runtime >/dev/null
 npm install --no-save --ignore-scripts "wrangler@$WRANGLER_VERSION"
 actual=$(npx wrangler --version | tr -d '\r\n[:space:]')
 test "$actual" = "$WRANGLER_VERSION"
-npx wrangler d1 migrations apply "$SANDBOX_D1_NAME" --remote --config wrangler.paypal-sandbox-d1.jsonc
-if [ "$PHASE" = auto_capture_certify ]; then
+if [ "$PHASE" = replay_verify_only ]; then
   npx wrangler d1 execute "$SANDBOX_D1_NAME" --remote --config wrangler.paypal-sandbox-d1.jsonc --file sandbox-schema/paypal-replay-receipts.sql
+else
+  npx wrangler d1 migrations apply "$SANDBOX_D1_NAME" --remote --config wrangler.paypal-sandbox-d1.jsonc
 fi
 popd >/dev/null
 echo 'PAYPAL_SANDBOX_D1_MIGRATIONS=PASS'

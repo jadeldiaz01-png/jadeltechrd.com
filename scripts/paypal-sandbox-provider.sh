@@ -10,7 +10,7 @@ client_secret=$(printf '%s' "$PAYPAL_SANDBOX_CLIENT_SECRET_RAW" | tr -d '\r\n')
 admin_token=$(printf '%s' "$PAYPAL_SANDBOX_ADMIN_TOKEN_RAW" | tr -d '\r\n')
 admin_len=$(printf '%s' "$admin_token" | wc -c | tr -d '[:space:]')
 automatic_mode=false
-if [ "$PHASE" = prepare_auto ] || [ "$PHASE" = auto_capture_certify ]; then
+if [ "$PHASE" = prepare_auto ]; then
   automatic_mode=true
 fi
 
@@ -30,6 +30,31 @@ export PAYPAL_SANDBOX_CLIENT_ID="$client_id"
 export PAYPAL_SANDBOX_CLIENT_SECRET="$client_secret"
 export PAYPAL_SANDBOX_ADMIN_TOKEN="$admin_token"
 
+paypal_token=$(curl --fail-with-body -sS -u "$PAYPAL_SANDBOX_CLIENT_ID:$PAYPAL_SANDBOX_CLIENT_SECRET" \
+  -H 'Accept: application/json' -H 'Accept-Language: en_US' \
+  -d 'grant_type=client_credentials' "$PAYPAL_SANDBOX_API/v1/oauth2/token" | jq -r '.access_token')
+test -n "$paypal_token" && test "$paypal_token" != null
+echo "::add-mask::$paypal_token"
+
+# Before deploying verify the supplied order was already completed. Never wait for or
+# trigger approval/capture in this mode. The retained JSON is the observed evidence.
+if [ "$PHASE" = replay_verify_only ]; then
+  [[ "$INPUT_PAYPAL_ORDER_ID" =~ ^[A-Z0-9]{8,32}$ ]] || exit 31
+  observed_order=$(curl --fail-with-body -sS --max-time 15 -H "Authorization: Bearer $paypal_token" \
+    "$PAYPAL_SANDBOX_API/v2/checkout/orders/$INPUT_PAYPAL_ORDER_ID")
+  jq -e --arg id "$INPUT_PAYPAL_ORDER_ID" '
+    .id == $id and .status == "COMPLETED" and (.purchase_units|length) == 1 and
+    (.purchase_units[0] |
+      (.custom_id|type == "string" and length > 0) and
+      .amount == {currency_code:"USD",value:"250.00"} and
+      (.payments.captures|length) == 1 and
+      (.payments.captures[0] |
+        (.id|type == "string" and length > 0) and .status=="COMPLETED" and
+        .amount == {currency_code:"USD",value:"250.00"}))
+  ' <<<"$observed_order" >/dev/null || { echo 'PAYPAL_SANDBOX_ORDER_NOT_ALREADY_COMPLETED=YES' >&2; exit 34; }
+  echo 'PAYPAL_SANDBOX_EXISTING_CAPTURE_ONLY=PASS captures=1 amount_minor=25000'
+fi
+
 jq -n --arg db "$DATABASE_ID" --arg d1 "$SANDBOX_D1_NAME" --arg worker "$SANDBOX_WORKER_NAME" --argjson automatic "$automatic_mode" --arg phase "$PHASE" '{
   "$schema":"./node_modules/wrangler/config-schema.json",
   name:$worker,
@@ -41,10 +66,17 @@ jq -n --arg db "$DATABASE_ID" --arg d1 "$SANDBOX_D1_NAME" --arg worker "$SANDBOX
     {PAYPAL_ENVIRONMENT:"sandbox",PAYPAL_ORDER_CREATION_ENABLED:"true"} +
     (if $automatic then {
       PAYPAL_AUTOMATIC_CAPTURE_ENABLED:"true",
-      PAYPAL_SANDBOX_REPLAY_RECEIPTS:(if $phase=="auto_capture_certify" then "true" else "false" end),
       PAYPAL_AUTOMATIC_RECONCILIATION_ENABLED:"true",
       PAYPAL_AUTOMATIC_CAPTURE_MAX_MINOR:"25000",
       FINANCIAL_EXECUTION_AUTHORIZED:"true"
+    } else {} end) +
+    (if $phase=="replay_verify_only" then {
+      PAYPAL_ORDER_CREATION_ENABLED:"false",
+      PAYPAL_AUTOMATIC_CAPTURE_ENABLED:"false",
+      PAYPAL_AUTOMATIC_RECONCILIATION_ENABLED:"false",
+      PAYPAL_SUBSCRIPTIONS_ENABLED:"false",
+      FINANCIAL_EXECUTION_AUTHORIZED:"false",
+      PAYPAL_SANDBOX_REPLAY_RECEIPTS:"true"
     } else {} end)
   ),
   d1_databases:[{
@@ -67,19 +99,18 @@ printf '%s' "$PAYPAL_SANDBOX_CLIENT_SECRET" | npx wrangler secret put PAYPAL_CLI
 popd >/dev/null
 echo 'PAYPAL_SANDBOX_WORKER_DEPLOY=PASS'
 
-paypal_token=$(curl --fail-with-body -sS -u "$PAYPAL_SANDBOX_CLIENT_ID:$PAYPAL_SANDBOX_CLIENT_SECRET" \
-  -H 'Accept: application/json' -H 'Accept-Language: en_US' \
-  -d 'grant_type=client_credentials' "$PAYPAL_SANDBOX_API/v1/oauth2/token" | jq -r '.access_token')
-test -n "$paypal_token" && test "$paypal_token" != null
-echo "::add-mask::$paypal_token"
-
 webhook_url="$worker_url/api/v1/paypal/webhooks"
 current=$(curl --fail-with-body -sS -H "Authorization: Bearer $paypal_token" \
   "$PAYPAL_SANDBOX_API/v1/notifications/webhooks?page_size=20")
 count=$(jq --arg url "$webhook_url" '[.webhooks[]? | select(.url==$url)] | length' <<<"$current")
 test "$count" -le 1
 
-if [ "$count" = 1 ]; then
+if [ "$PHASE" = replay_verify_only ]; then
+  test "$count" = 1 || { echo 'PAYPAL_SANDBOX_EXISTING_WEBHOOK_REQUIRED=YES' >&2; exit 21; }
+  webhook_id=$(jq -er --arg url "$webhook_url" '.webhooks[] | select(.url==$url) |
+    select(any(.event_types[]; .name=="PAYMENT.CAPTURE.COMPLETED")) | .id' <<<"$current")
+  webhook_action=reused
+elif [ "$count" = 1 ]; then
   webhook_id=$(jq -r --arg url "$webhook_url" '.webhooks[] | select(.url==$url) | .id' <<<"$current")
   missing=$(jq -r --arg url "$webhook_url" --argjson automatic "$automatic_mode" '
     [.webhooks[] | select(.url==$url) | .event_types[].name] as $events |
@@ -238,7 +269,7 @@ if [ "$PHASE" = prepare ] || [ "$PHASE" = prepare_auto ]; then
     echo "This uses virtual sandbox funds only."
     echo
     if [ "$automatic_mode" = true ]; then
-      echo "After buyer approval, dispatch the workflow again with phase=auto_capture_certify and paypal_order_id=$paypal_order_id."
+      echo "After buyer approval, dispatch the workflow again with phase=replay_verify_only and paypal_order_id=$paypal_order_id."
     else
       echo "After approval, dispatch the workflow again with phase=capture_certify and paypal_order_id=$paypal_order_id."
     fi
@@ -298,30 +329,10 @@ if [ "$PHASE" = recover_certify ]; then
   else
     echo 'PAYPAL_SANDBOX_WEBHOOK_RECOVERY_RESEND=SKIPPED_ALREADY_OBSERVED'
   fi
-elif [ "$PHASE" = capture_certify ] || [ "$PHASE" = auto_capture_certify ]; then
-  if [ "$PHASE" = auto_capture_certify ]; then
-    test "$automatic_mode" = true
-    status=""
-    for attempt in $(seq 1 30); do
-      before=$(curl --fail-with-body -sS -H "Authorization: Bearer $paypal_token" \
-        "$PAYPAL_SANDBOX_API/v2/checkout/orders/$paypal_order_id")
-      status=$(jq -r '.status' <<<"$before")
-      [ "$status" = COMPLETED ] && break
-      [ "$status" = APPROVED ] || { echo "PAYPAL_SANDBOX_ORDER_NOT_APPROVED status=$status" >&2; exit 32; }
-      sleep 4
-    done
-    test "$status" = COMPLETED || { echo "PAYPAL_SANDBOX_AUTO_CAPTURE_TIMEOUT status=$status" >&2; exit 34; }
-    payment_order_id=$(jq -r '.purchase_units[0].custom_id // empty' <<<"$before")
-    capture_id=$(jq -r '.purchase_units[0].payments.captures[0].id // empty' <<<"$before")
-    test -n "$payment_order_id" && test -n "$capture_id"
-    test "$(jq -r '.purchase_units | length' <<<"$before")" = 1
-    test "$(jq -r '.purchase_units[0].amount.value' <<<"$before")" = 250.00
-    test "$(jq -r '.purchase_units[0].amount.currency_code' <<<"$before")" = USD
-    test "$(jq -r '.purchase_units[0].payments.captures | length' <<<"$before")" = 1
-    test "$(jq -r '.purchase_units[0].payments.captures[0].status' <<<"$before")" = COMPLETED
-    test "$(jq -r '.purchase_units[0].payments.captures[0].amount.value' <<<"$before")" = 250.00
-    echo 'PAYPAL_SANDBOX_AUTOMATIC_CAPTURE=PASS mode=buyer_approval_webhook captures=1 amount_minor=25000'
-  else
+elif [ "$PHASE" = replay_verify_only ]; then
+  payment_order_id=$(jq -er '.purchase_units[0].custom_id' <<<"$observed_order")
+  capture_id=$(jq -er '.purchase_units[0].payments.captures[0].id' <<<"$observed_order")
+elif [ "$PHASE" = capture_certify ]; then
   before=$(curl --fail-with-body -sS -H "Authorization: Bearer $paypal_token" \
     "$PAYPAL_SANDBOX_API/v2/checkout/orders/$paypal_order_id")
   status=$(jq -r '.status' <<<"$before")
@@ -342,7 +353,6 @@ elif [ "$PHASE" = capture_certify ] || [ "$PHASE" = auto_capture_certify ]; then
   }
   capture_id=$(jq -r '.purchase_units[0].payments.captures[0].id' <<<"$captured")
   test -n "$capture_id" && test "$capture_id" != null
-  fi
 else
   echo "PAYPAL_SANDBOX_PHASE_INVALID=$PHASE" >&2
   exit 30
@@ -365,7 +375,7 @@ done
 test -n "$ledger_id" || { echo 'PAYPAL_SANDBOX_REAL_WEBHOOK_NOT_OBSERVED=YES' >&2; exit 35; }
 test -n "$project_id" || { echo 'PAYPAL_SANDBOX_INTERNAL_ORDER_NOT_FOUND=YES' >&2; exit 36; }
 
-if [ "$PHASE" = auto_capture_certify ]; then
+if [ "$PHASE" = replay_verify_only ]; then
   test "$(jq -r --arg capture "$capture_id" '[.payments[]? | select(.resource_id==$capture and .event_type=="PAYMENT.CAPTURE.COMPLETED" and .ledger_state=="MATCHED")] | length' <<<"$pending")" = 1
   test "$(jq -r --arg po "$payment_order_id" '[.payment_orders[]? | select(.payment_order_id==$po and .status=="COMPLETED")] | length' <<<"$pending")" = 1
   test "$(jq -r --arg capture "$capture_id" '[.payments[]? | select(.resource_id==$capture and .event_type=="PAYMENT.CAPTURE.COMPLETED") | .ledger_id] | unique | length' <<<"$pending")" = 1
@@ -417,7 +427,7 @@ if [ "$PHASE" = auto_capture_certify ]; then
   echo "replay_started_at=$replay_started_at" >> "$GITHUB_OUTPUT"
 fi
 
-if [ "$PHASE" = auto_capture_certify ]; then
+if [ "$PHASE" = replay_verify_only ]; then
   settlement_id=""
   echo 'PAYPAL_SANDBOX_SETTLEMENT_READONLY_CERTIFICATION=DEFERRED'
 else
@@ -441,8 +451,8 @@ echo "settlement_id=$settlement_id" >> "$GITHUB_OUTPUT"
 echo "capture_id=$capture_id" >> "$GITHUB_OUTPUT"
 if [ "$PHASE" = recover_certify ]; then
   echo 'PAYPAL_SANDBOX_WEBHOOK_RECOVERY_SETTLEMENT=PASS'
-elif [ "$PHASE" = auto_capture_certify ]; then
-  echo 'PAYPAL_SANDBOX_AUTOMATIC_CAPTURE_RECONCILIATION=PASS'
+elif [ "$PHASE" = replay_verify_only ]; then
+  echo 'PAYPAL_SANDBOX_REPLAY_REQUEST=PASS'
 else
   echo 'PAYPAL_SANDBOX_CAPTURE_WEBHOOK_SETTLEMENT=PASS'
 fi

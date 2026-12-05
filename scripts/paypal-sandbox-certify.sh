@@ -37,7 +37,7 @@ test "$(jq -r '.event_type' <<<"$row")" = PAYMENT.CAPTURE.COMPLETED
 test "$(jq -r '.verification_status' <<<"$row")" = VERIFIED
 test "$(jq -r '.settlement_status' <<<"$row")" = MATCHED
 
-if [ "$AUTOMATIC_MODE" = true ]; then
+if [ "$REPLAY_VERIFY_ONLY" = true ]; then
   test "$WEBHOOK_REPLAY_STATUS" = REQUEST_ACCEPTED || { echo 'PAYPAL_SANDBOX_REPLAY_EVIDENCE_MISSING=YES' >&2; exit 4; }
   test "$MISMATCH_NEGATIVE_TEST_STATUS" = PASS || { echo 'PAYPAL_SANDBOX_MISMATCH_TEST_MISSING=YES' >&2; exit 4; }
   [[ "${REPLAY_DIGEST:-}" =~ ^[0-9a-f]{64}$ ]] &&
@@ -94,7 +94,7 @@ jq -n \
   --arg payment_order_sha256 "$payment_order_hash" \
   --arg ledger_sha256 "$ledger_hash" \
   --arg settlement_sha256 "$settlement_hash" \
-  --arg capture_mode "$([ "$AUTOMATIC_MODE" = true ] && printf automatic_sandbox || printf supervised_sandbox)" \
+  --arg capture_mode "$([ "$REPLAY_VERIFY_ONLY" = true ] && printf existing_capture_replay_sandbox || printf supervised_sandbox)" \
   --arg replay_status "${WEBHOOK_REPLAY_STATUS:-NOT_RUN}" \
   --arg mismatch_test_status "${MISMATCH_NEGATIVE_TEST_STATUS:-NOT_RUN}" \
   '{
@@ -105,7 +105,7 @@ jq -n \
     observed_at:$observed_at,
     paypal_environment:"sandbox",
     capture_mode:$capture_mode,
-    exactly_once_checks:(if $capture_mode=="automatic_sandbox" then {
+    exactly_once_checks:(if $capture_mode=="existing_capture_replay_sandbox" then {
       webhook_replay:$replay_status,
       amount_mismatch_negative_contract_test:$mismatch_test_status,
       payment_events:1,

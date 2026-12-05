@@ -53,7 +53,7 @@ Certification passes only when authoritative sandbox D1 state is:
 
 ## Automatic-capture certification
 
-Dispatch `phase=prepare_auto`, approve that order with a Sandbox Personal buyer, then dispatch `phase=auto_capture_certify` with the same `paypal_order_id`. If the order is already `COMPLETED`, this phase only observes its capture, replays the existing webhook event, and verifies settlement state; it must not call the PayPal capture endpoint again.
+Dispatch `phase=prepare_auto`, approve that order with a Sandbox Personal buyer, then dispatch `phase=replay_verify_only` with the same `paypal_order_id`. This phase requires the order to be already `COMPLETED` before it deploys and requires the exact `expected_sha`. It disables order creation, automatic capture, subscriptions, and automatic reconciliation. It reuses the existing webhook and existing isolated D1 database, resends the already-matched event, and validates the receipt and settlement using read-only D1 credentials.
 
 For automatic certification, the provider phase does not query D1 with its Worker deployment token. The isolated certification job uses `CLOUDFLARE_D1_READONLY_API_TOKEN` to discover the settlement linked to the exact payment order, ledger row, and capture, and requires exactly one matching settlement.
 

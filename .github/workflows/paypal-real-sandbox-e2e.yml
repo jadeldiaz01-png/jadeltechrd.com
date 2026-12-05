@@ -11,10 +11,10 @@ on:
           - prepare
           - prepare_auto
           - capture_certify
-          - auto_capture_certify
+          - replay_verify_only
           - recover_certify
       expected_sha:
-        description: Exact approved SHA, required for auto_capture_certify
+        description: Exact approved SHA, required for replay_verify_only
         required: false
         type: string
       paypal_order_id:
@@ -58,11 +58,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Require exact approval before automatic Sandbox certification
+      - name: Require exact approval before Sandbox replay verification
         shell: bash
         run: |
           set -euo pipefail
-          if [ "$PHASE" = auto_capture_certify ]; then
+          if [ "$PHASE" = replay_verify_only ]; then
             [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
             test "$GITHUB_SHA" = "$EXPECTED_SHA"
             test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
@@ -99,7 +99,6 @@ jobs:
       replay_started_at: ${{ steps.provider.outputs.replay_started_at }}
     env:
       PHASE: ${{ inputs.phase }}
-      AUTOMATIC_MODE: ${{ inputs.phase == 'prepare_auto' || inputs.phase == 'auto_capture_certify' }}
       INPUT_PAYPAL_ORDER_ID: ${{ inputs.paypal_order_id }}
       DATABASE_ID: ${{ needs.prepare-sandbox-d1.outputs.database_id }}
       PROJECT_ID: ${{ needs.prepare-sandbox-d1.outputs.project_id }}
@@ -125,7 +124,7 @@ jobs:
         run: bash scripts/paypal-sandbox-provider.sh
 
   certify-sandbox-result:
-    if: ${{ inputs.phase == 'capture_certify' || inputs.phase == 'auto_capture_certify' || inputs.phase == 'recover_certify' }}
+    if: ${{ inputs.phase == 'capture_certify' || inputs.phase == 'replay_verify_only' || inputs.phase == 'recover_certify' }}
     needs:
       - prepare-sandbox-d1
       - paypal-sandbox-phase
@@ -141,7 +140,7 @@ jobs:
       SETTLEMENT_ID: ${{ needs.paypal-sandbox-phase.outputs.settlement_id }}
       PAYPAL_ORDER_ID: ${{ needs.paypal-sandbox-phase.outputs.paypal_order_id }}
       CAPTURE_ID: ${{ needs.paypal-sandbox-phase.outputs.capture_id }}
-      AUTOMATIC_MODE: ${{ inputs.phase == 'auto_capture_certify' }}
+      REPLAY_VERIFY_ONLY: ${{ inputs.phase == 'replay_verify_only' }}
       WEBHOOK_REPLAY_STATUS: ${{ needs.paypal-sandbox-phase.outputs.webhook_replay_status }}
       REPLAY_DIGEST: ${{ needs.paypal-sandbox-phase.outputs.replay_digest }}
       REPLAY_STARTED_AT: ${{ needs.paypal-sandbox-phase.outputs.replay_started_at }}

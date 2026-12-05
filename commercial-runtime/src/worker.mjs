@@ -810,6 +810,28 @@ export async function handlePayPalWebhook(request, env, deps = {}) {
 
   const facts = paymentFacts(event);
   if (!facts.providerEventId || !facts.eventType) return json({ error:"PAYPAL_EVENT_INVALID" },400);
+  // The Sandbox verifier is a separate listener mode, not an automated payment flow.
+  // It only receipts a signed repeat of an event already verified and matched.
+  if (paypalEnvironment(env) === "sandbox" && envFlagTrue(env,"PAYPAL_SANDBOX_REPLAY_RECEIPTS")) {
+    if (facts.eventType !== "PAYMENT.CAPTURE.COMPLETED" || facts.resourceStatus !== "COMPLETED" ||
+        !facts.resourceId || !facts.grossAmount || !facts.currencyCode) {
+      return json({received:true,ignored:true,capture_performed:false},202);
+    }
+    try {
+      const prior = await env.DB.prepare(
+        "SELECT l.ledger_id FROM payment_events e JOIN payment_ledger l ON l.provider_event_id=e.provider_event_id WHERE e.provider_event_id=? AND e.event_type='PAYMENT.CAPTURE.COMPLETED' AND e.resource_id=? AND e.resource_status='COMPLETED' AND e.gross_amount=? AND e.currency_code=? AND e.verification_status='VERIFIED' AND l.ledger_state='MATCHED'"
+      ).bind(facts.providerEventId,facts.resourceId,facts.grossAmount,facts.currencyCode).first();
+      if (!prior) return json({received:true,ignored:true,capture_performed:false},202);
+      const digest = await sha256Hex(`${facts.providerEventId}\n${facts.resourceId}`);
+      await env.DB.prepare(
+        "INSERT INTO paypal_sandbox_replay_receipts (replay_digest,received_at) VALUES (?,?) ON CONFLICT(replay_digest) DO UPDATE SET received_at=MAX(received_at,excluded.received_at)"
+      ).bind(digest,new Date().toISOString()).run();
+      return json({received:true,replayed:true,ledger_state:"MATCHED"},200);
+    } catch (error) {
+      console.warn("paypal_sandbox_replay_unavailable",{error_code:String(error?.message || "PAYPAL_REPLAY_FAILED").slice(0,80)});
+      return json({error:"PAYPAL_SANDBOX_REPLAY_UNAVAILABLE"},503);
+    }
+  }
   if (facts.eventType === PAYPAL_ORDER_APPROVED_EVENT) {
     if (!paypalAutomaticCaptureEnabled(env)) {
       return json({received:true,ignored:true,capture_performed:false,reason:"AUTOMATIC_CAPTURE_DISABLED"},202);
@@ -852,12 +874,6 @@ export async function handlePayPalWebhook(request, env, deps = {}) {
           paypalAutomaticReconciliationEnabled(env) && existing.ledger_id) {
         try {
           const matched = await reconcileVerifiedPayPalCapture(event,facts,existing.ledger_id,env,deps.fetchImpl);
-          if (matched && paypalEnvironment(env) === "sandbox" && envFlagTrue(env,"PAYPAL_SANDBOX_REPLAY_RECEIPTS")) {
-            const digest = await sha256Hex(`${facts.providerEventId}\n${facts.resourceId}`);
-            await env.DB.prepare(
-              "INSERT INTO paypal_sandbox_replay_receipts (replay_digest,received_at) VALUES (?,?) ON CONFLICT(replay_digest) DO UPDATE SET received_at=MAX(received_at,excluded.received_at)"
-            ).bind(digest,now).run();
-          }
           return json({received:true,replayed:true,ledger_state:matched ? "MATCHED" : "REQUIRES_HUMAN"},200);
         } catch (retryError) {
           console.error("paypal_auto_reconciliation_retryable_failure",{error_code:String(retryError?.message || "PAYMENT_AUTO_RECONCILIATION_FAILED").slice(0,80)});

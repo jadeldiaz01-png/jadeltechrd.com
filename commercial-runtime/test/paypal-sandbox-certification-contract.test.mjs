@@ -33,12 +33,22 @@ test("automatic certification discovers exactly one settlement from read-only D1
   assert.doesNotMatch(certifier, /sql:"\s*(?:INSERT|UPDATE|DELETE|REPLACE|CREATE|DROP)\b/i);
 });
 
-test("already-completed automatic Sandbox orders are observed, never captured again", () => {
-  const automatic = provider.match(/if \[ "\$PHASE" = auto_capture_certify \]; then([\s\S]*?)\n  else/)?.[1] ?? "";
-  assert.notEqual(automatic, "");
-  assert.doesNotMatch(automatic, /\/v2\/checkout\/orders\/\$paypal_order_id\/capture/);
+test("Sandbox replay preflights a completed capture and deploys without payment authority", () => {
+  assert.ok(provider.indexOf("observed_order=$(curl") < provider.indexOf("wrangler deploy"));
+  assert.match(provider,/\.status == "COMPLETED"/);
+  assert.match(provider,/\(\.payments\.captures\|length\) == 1/);
+  const config = provider.split('if $phase=="replay_verify_only" then {')[1]?.split('} else {} end')[0] ?? "";
+  for (const flag of ["PAYPAL_ORDER_CREATION_ENABLED","PAYPAL_AUTOMATIC_CAPTURE_ENABLED",
+    "PAYPAL_AUTOMATIC_RECONCILIATION_ENABLED","PAYPAL_SUBSCRIPTIONS_ENABLED","FINANCIAL_EXECUTION_AUTHORIZED"]) {
+    assert.ok(config.includes(flag + ':"false"'),flag);
+  }
+  assert.ok(config.includes('PAYPAL_SANDBOX_REPLAY_RECEIPTS:"true"'));
+  assert.match(provider,/elif \[ "\$PHASE" = capture_certify \]; then[^]*?\/v2\/checkout\/orders\/\$paypal_order_id\/capture/);
+  const replay = provider.split('elif [ "$PHASE" = replay_verify_only ]; then')[1]?.split('elif [ "$PHASE" = capture_certify ]')[0] ?? "";
+  assert.ok(replay.includes('<<<"$observed_order"'));
+  assert.doesNotMatch(replay,/curl|\/capture|\/reconcile/);
+  assert.match(workflow,/if \[ "\$PHASE" = replay_verify_only \]; then/);
 });
-
 
 test("Sandbox rejects unrelated replays and records unavailable resend without a false pass", () => {
   assert.doesNotMatch(provider, /wrangler tail/);
