@@ -210,6 +210,7 @@
           <div class="actions">
             <a class="button primary" data-revenue-event="offer_cta_click" data-cta-id="homepage_blueprint_entry" href="/solicitar-proyecto.html?services=architecture&amp;offer_id=automation_blueprint&amp;service_id=architecture&amp;utm_content=homepage_blueprint_entry">Solicita el Blueprint — desde US$250 <span aria-hidden="true">↗</span></a>
             <a class="button secondary" href="#blueprint-alcance">Qué incluye</a>
+            <a class="button secondary" href="/orientador-servicios.html">Explorar servicios</a>
           </div>
           <div class="hero-trust" aria-label="Principios de operación">
             <span>✓ Alcance antes de implementar</span>
@@ -546,6 +547,7 @@
       <a href="/" data-nav="home">Inicio</a>
       <a href="/soluciones-negocios.html">Para negocios</a>
       <a href="/#servicios" data-home-nav>Soluciones</a>
+      <a href="/orientador-servicios.html">Orientador</a>
       <a href="/#metodo" data-home-nav>Método</a>
       <a href="/#precios" data-home-nav>Precios</a>
       <a href="/#gobernanza" data-home-nav>Confianza</a>

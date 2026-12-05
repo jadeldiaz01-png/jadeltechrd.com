@@ -1,0 +1,61 @@
+import { readFileSync, existsSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+const catalog = JSON.parse(read('agent-services.json')).services;
+const catalogById = new Map(catalog.map(service => [service.id, service]));
+const guides = [
+  ['es', 'orientador-servicios.html', 'index.html', '/en/service-guide.html'],
+  ['en', 'en/service-guide.html', 'en/index.html', '/orientador-servicios.html'],
+];
+
+for (const [language, path, home, alternate] of guides) {
+  test(`${language}: all catalog services have exactly one safe route and matching maturity`, () => {
+    const html = read(path);
+    const cards = [...html.matchAll(/<details\b[^>]*data-service-id="([^"]+)"[^>]*data-maturity="([^"]+)"[^>]*>([\s\S]*?)<\/details>/gu)];
+    assert.equal(cards.length, catalog.length);
+    assert.deepEqual(cards.map(([,id]) => id).sort(), [...catalogById.keys()].sort());
+    for (const [,id,maturity,content] of cards) {
+      assert.equal(maturity, catalogById.get(id).maturity, id);
+      assert.match(content, /^\s*<summary>[^<]+<\/summary>/u);
+      assert.equal([...content.matchAll(/href="([^"]+)"/gu)].length, 1);
+      const href = content.match(/href="([^"]+)"/u)[1].replaceAll('&amp;', '&');
+      assert.match(href, /^\/(?!\/)/u);
+      const target = new URL(href, 'https://jadeltechrd.com');
+      const blueprint = id === 'architecture';
+      const englishBlueprint = language === 'en' && blueprint;
+      assert.equal(target.pathname, englishBlueprint ? '/en/request-project.html' : '/solicitar-proyecto.html');
+      assert.equal(target.searchParams.get('services'), id);
+      assert.equal(target.hash, '');
+      assert.deepEqual([...target.searchParams.keys()].sort(), blueprint ? ['offer_id','service_id','services'] : ['services']);
+      if (blueprint) {
+        assert.equal(target.searchParams.get('offer_id'), 'automation_blueprint');
+        assert.equal(target.searchParams.get('service_id'), id);
+      }
+      if (language === 'en' && !blueprint) {
+        assert.match(content, /hreflang="es"/u);
+        assert.match(content, /Spanish form/u);
+      }
+      assert.ok(existsSync(new URL(`..${target.pathname}`, import.meta.url)), id);
+      assert.match(read(target.pathname.slice(1)), new RegExp(`name="service_ids" value="${id}"`, 'u'));
+    }
+  });
+
+  test(`${language}: home entry, accessible controls and no-script fallback`, () => {
+    const html = read(path);
+    assert.ok(read(home).includes(`href="/${path}"`));
+    if (language === 'es') assert.ok(read('app.js').includes(`href="/${path}"`));
+    assert.match(html, new RegExp(`<html lang="${language}">`, 'u'));
+    assert.equal([...html.matchAll(/<h1>/gu)].length, 1);
+    assert.match(html, /class="skip-link" href="#main"/u);
+    assert.match(html, /<main id="main"/u);
+    assert.match(html, /<section aria-labelledby="guide-question">/u);
+    assert.match(html, /aria-labelledby="guide-fallback"/u);
+    assert.match(html, /href="\/solicitar-proyecto\.html"/u);
+    assert.ok(html.includes(`href="${alternate}" lang="${language === 'en' ? 'es' : 'en'}"`));
+    assert.match(html, /script-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'/u);
+    assert.doesNotMatch(html, /<(?:script|form|input|iframe)\b|\son[a-z]+\s*=|javascript:|paypal\.com/iu);
+    assert.ok(read('.github/workflows/pages.yml').includes(`            ${path}\n`));
+  });
+}

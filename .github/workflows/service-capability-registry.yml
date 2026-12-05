@@ -5,6 +5,9 @@ on:
     paths:
       - 'app.js'
       - 'config/service-capability-registry.json'
+      - 'agent-services.json'
+      - 'examples/service-pilots/**'
+      - 'tests/catalog-service-pilots.test.mjs'
       - 'config/agent-readiness-data.js'
       - 'config/agent-production-readiness.json'
       - 'scripts/validate-service-capability-registry.mjs'
@@ -15,6 +18,9 @@ on:
     paths:
       - 'app.js'
       - 'config/service-capability-registry.json'
+      - 'agent-services.json'
+      - 'examples/service-pilots/**'
+      - 'tests/catalog-service-pilots.test.mjs'
       - 'config/agent-readiness-data.js'
       - 'config/agent-production-readiness.json'
       - 'scripts/validate-service-capability-registry.mjs'
@@ -40,3 +46,7 @@ jobs:
         run: node scripts/validate-service-capability-registry.mjs
       - name: Validate pilot production-readiness contract
         run: python3 scripts/validate_agent_production_readiness.py
+      - name: Verify synthetic service contracts
+        run: |
+          node --test tests/catalog-service-pilots.test.mjs
+          node examples/service-pilots/run.mjs
