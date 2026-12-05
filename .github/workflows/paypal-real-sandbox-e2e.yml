@@ -13,8 +13,9 @@ on:
           - capture_certify
           - replay_verify_only
           - recover_certify
+          - rollback_rehearsal
       expected_sha:
-        description: Exact approved SHA, required for replay_verify_only
+        description: Exact approved SHA, required for replay_verify_only or rollback_rehearsal
         required: false
         type: string
       paypal_order_id:
@@ -39,6 +40,7 @@ env:
 
 jobs:
   prepare-sandbox-d1:
+    if: ${{ inputs.phase != 'rollback_rehearsal' }}
     environment:
       name: d1-recovery-drill
     runs-on: ubuntu-24.04
@@ -175,3 +177,44 @@ jobs:
             evidence/paypal-real-sandbox-sales-to-cash.sha256
           if-no-files-found: error
           retention-days: 30
+
+  rollback-sandbox-rehearsal:
+    if: ${{ inputs.phase == 'rollback_rehearsal' }}
+    environment:
+      name: cloudflare-paypal-rollback-sandbox
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Checkout immutable rehearsal source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Test fixture cannot process payments
+        run: node --test commercial-runtime/test/paypal-sandbox-rollback-fixture.test.mjs
+
+      - name: Rehearse A to B to A in isolated account
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_SANDBOX_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_SANDBOX_WORKER_TOKEN }}
+          SANDBOX_D1_READ_TOKEN: ${{ secrets.CLOUDFLARE_SANDBOX_D1_READ_TOKEN }}
+          SANDBOX_D1_ID: ${{ vars.CLOUDFLARE_SANDBOX_D1_ID }}
+          SANDBOX_WORKERS_SUBDOMAIN: ${{ vars.CLOUDFLARE_SANDBOX_WORKERS_SUBDOMAIN }}
+        run: bash scripts/paypal-sandbox-rollback-rehearsal.sh
+
+      - name: Attest rehearsal evidence
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: evidence/paypal-sandbox-rollback.json
+
+      - name: Upload compact rehearsal evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: paypal-sandbox-rollback-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            evidence/paypal-sandbox-rollback.json
+            evidence/paypal-sandbox-rollback.sha256
+          if-no-files-found: error
+          retention-days: 7
