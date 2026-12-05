@@ -7,6 +7,10 @@ on:
         description: Exact protected main SHA approved for PayPal LIVE bounded-capture activation
         required: true
         type: string
+      expected_prior_worker_version:
+        description: Exact active fail-closed Cloudflare Worker version approved as rollback baseline
+        required: true
+        type: string
       confirmation:
         description: Type ACTIVATE_PAYPAL_LIVE_BOUNDED_CAPTURE_250
         required: true
@@ -16,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: jadel-paypal-live-bounded-capture-250
+  group: jadel-commercial-runtime-production-deploy
   cancel-in-progress: false
 
 env:
@@ -227,11 +231,26 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ steps.cf.outputs.account_id }}
           EXPECTED_SHA: ${{ inputs.expected_sha }}
+          EXPECTED_PRIOR_WORKER_VERSION: ${{ inputs.expected_prior_worker_version }}
         run: |
           set -euo pipefail
           git fetch --no-tags https://github.com/${GITHUB_REPOSITORY}.git +refs/heads/main:refs/remotes/origin/main
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           test "$(git rev-parse refs/remotes/origin/main)" = "$EXPECTED_SHA"
+          source ../scripts/paypal-live-baseline-contract.sh
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$WORKER_NAME"
+          auth=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Accept: application/json')
+          read_cf() { curl --fail-with-body --silent --show-error --max-time 15 "${auth[@]}" "$api/$1"; }
+          read_cf "deployments?per_page=1" | paypal_live_active_version_matches "$EXPECTED_PRIOR_WORKER_VERSION" || {
+            echo "PAYPAL_LIVE_ROLLBACK_BASELINE=FAIL_ACTIVE_VERSION_MISMATCH" >&2; exit 43;
+          }
+          read_cf "versions/$EXPECTED_PRIOR_WORKER_VERSION" | paypal_live_version_is_fail_closed "$EXPECTED_PRIOR_WORKER_VERSION" || {
+            echo "PAYPAL_LIVE_ROLLBACK_BASELINE=FAIL_UNSAFE_FLAGS" >&2; exit 44;
+          }
+          read_cf "deployments?per_page=1" | paypal_live_active_version_matches "$EXPECTED_PRIOR_WORKER_VERSION" || {
+            echo "PAYPAL_LIVE_ROLLBACK_BASELINE=FAIL_CONCURRENT_DRIFT" >&2; exit 45;
+          }
+          echo "PAYPAL_LIVE_ROLLBACK_BASELINE=PASS version=$EXPECTED_PRIOR_WORKER_VERSION"
           npx wrangler deploy --keep-vars --config wrangler.paypal-live-activate.jsonc
           echo PAYPAL_LIVE_BOUNDED_CAPTURE_ACTIVATED=PASS
 
@@ -246,12 +265,12 @@ jobs:
           api="https://api.cloudflare.com/client/v4/accounts/$account/workers/scripts/$WORKER_NAME"
           deployments=$(curl --fail-with-body -sS "${auth[@]}" "$api/deployments?per_page=1")
           test "$(jq -r '.success' <<<"$deployments")" = true
-          jq -e '(.result.deployments|length)==1 and ([.result.deployments[0].versions[].percentage]|add)==100' <<<"$deployments" >/dev/null
+          jq -e '(.result.deployments|length)==1 and (.result.deployments[0].versions|length)==1 and .result.deployments[0].versions[0].percentage==100' <<<"$deployments" >/dev/null
           while IFS= read -r version_id; do
             [[ "$version_id" =~ ^[0-9a-fA-F-]{36}$ ]]
             version=$(curl --fail-with-body -sS "${auth[@]}" "$api/versions/$version_id")
             bindings=$(jq -c '.result.resources.bindings // []' <<<"$version")
-            for entry in PAYPAL_SUBSCRIPTIONS_ENABLED:false PAYPAL_AUTOMATIC_CAPTURE_ENABLED:true PAYPAL_AUTOMATIC_RECONCILIATION_ENABLED:true PAYPAL_AUTOMATIC_CAPTURE_MAX_MINOR:25000 FINANCIAL_EXECUTION_AUTHORIZED:true MAX_AUTONOMOUS_CAPITAL_USD:0 PAYPAL_ORDER_CREATION_ENABLED:true PAYPAL_LIVE_ORDER_CREATION_ENABLED:true PRODUCTION_AUTHORIZED:true; do
+            for entry in PAYPAL_ENVIRONMENT:live PAYPAL_SUBSCRIPTIONS_ENABLED:false PAYPAL_AUTOMATIC_CAPTURE_ENABLED:true PAYPAL_AUTOMATIC_RECONCILIATION_ENABLED:true PAYPAL_AUTOMATIC_CAPTURE_MAX_MINOR:25000 FINANCIAL_EXECUTION_AUTHORIZED:true MAX_AUTONOMOUS_CAPITAL_USD:0 PAYPAL_ORDER_CREATION_ENABLED:true PAYPAL_LIVE_ORDER_CREATION_ENABLED:true PRODUCTION_AUTHORIZED:true; do
               name=${entry%%:*}; expected=${entry#*:}
               count=$(jq -r --arg n "$name" '[.[]|select(.name==$n)]|length' <<<"$bindings")
               test "$count" = 1 || { echo "WORKER_PAYMENT_FLAG=FAIL name=$name reason=ABSENT_OR_DUPLICATE" >&2; exit 41; }
