@@ -2,6 +2,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
+import { OFFER_CATALOG, resolveOfferSelection } from '../commercial-runtime/src/offer-catalog.mjs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const catalog = JSON.parse(read('agent-services.json')).services;
@@ -120,5 +121,88 @@ test('English guide routes preselect only their service in the real intake scrip
     assert.deepEqual(boxes.filter((box) => box.checked).map((box) => box.value), expected ? [expected] : [], path);
     assert.equal(submit.disabled, true, path);
     assert.deepEqual(calls, [['https://intake.jadeltechrd.com/api/v1/public-config', 'GET']], path);
+  }
+});
+
+test('English intake submits only offer attribution compatible with the final selected services', async () => {
+  const script = read('project-request.js');
+  const idByOffer = Object.values(OFFER_CATALOG);
+  const cases = idByOffer.flatMap(({ offerId, serviceId }) => [
+    { offerId, serviceId, final: [serviceId], expectedOffer: offerId },
+    { offerId, serviceId, final: [serviceId, 'analytics'], expectedOffer: offerId },
+    { offerId, serviceId, final: ['analytics'], expectedOffer: '' },
+  ]);
+  cases.push({ offerId: 'unknown_campaign_offer', serviceId: 'support', final: ['support'], expectedOffer: '' });
+  cases.push({ offerId: '', serviceId: 'support', final: ['support'], expectedOffer: '' });
+  const order = [...catalogById.keys()];
+
+  for (const { offerId, serviceId, final, expectedOffer } of cases) {
+    const location = new URL('/en/request-project.html', 'https://jadeltechrd.com');
+    const fields = { services: serviceId, service_id: serviceId, utm_source: 'Google' };
+    if (offerId) fields.offer_id = offerId;
+    location.search = new URLSearchParams(fields).toString();
+    const boxes = order.map((value) => ({ value, checked: false }));
+    const listeners = new Map();
+    const submit = { disabled: true };
+    const form = {
+      querySelector: (selector) => boxes.find((box) => selector === `input[name="service_ids"][value="${box.value}"]`),
+      querySelectorAll: (selector) => selector === 'input[name="service_ids"]:checked' ? boxes.filter((box) => box.checked) : boxes,
+      addEventListener: (name, cb) => listeners.set(name, cb),
+      reportValidity: () => true,
+    };
+    const elements = new Map([
+      ['project-request-form', form],
+      ['submit-project', submit],
+      ['request-status', { dataset: {} }],
+      ['turnstile-status', {}],
+      ['privacy-consent', { checked: true }],
+    ]);
+    let configured;
+    const ready = new Promise((resolve) => { configured = resolve; });
+    const bodies = [];
+    const methods = [];
+    runInNewContext(script, {
+      URLSearchParams,
+      CSS: { escape: (value) => value },
+      FormData: class { get() { return 'synthetic'; } },
+      crypto: { randomUUID: () => 'local-uuid-no-network' },
+      sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+      document: {
+        documentElement: { lang: 'en-US' },
+        getElementById: (id) => elements.get(id) || null,
+        querySelector: () => null,
+      },
+      window: {
+        location,
+        turnstile: {
+          render(_target, options) { options.callback('fake-turnstile'); configured(); return 1; },
+          reset() {},
+        },
+      },
+      fetch: async (url, options) => {
+        methods.push(options.method);
+        if (options.method === 'GET') {
+          assert.equal(url, 'https://intake.jadeltechrd.com/api/v1/public-config');
+          return { ok: true, json: async () => ({ turnstile_sitekey: 'fake', turnstile_action: 'project_request' }) };
+        }
+        assert.equal(url, 'https://intake.jadeltechrd.com/api/v1/project-requests');
+        const body = JSON.parse(options.body);
+        bodies.push(body);
+        // The real backend's offer contract decides whether the synthetic endpoint accepts it.
+        resolveOfferSelection({ offerId: body.offer_id, serviceIds: body.service_ids });
+        return { ok: true, json: async () => ({ project_id: 'local-test', replayed: true }) };
+      },
+    });
+    await ready;
+    assert.deepEqual(boxes.filter((b) => b.checked).map((b) => b.value), [serviceId]);
+    for (const box of boxes) box.checked = final.includes(box.value);
+    listeners.get('change')();
+    assert.equal(submit.disabled, false);
+    await listeners.get('submit')({ preventDefault() {} });
+    assert.deepEqual(methods, ['GET', 'POST']);
+    assert.equal(bodies[0].offer_id, expectedOffer, `${offerId}: ${final}`);
+    assert.equal(bodies[0].utm_source, 'google');
+    assert.deepEqual(bodies[0].service_ids, order.filter((id) => final.includes(id)));
+    assert.equal(elements.get('request-status').dataset.kind, 'success');
   }
 });
