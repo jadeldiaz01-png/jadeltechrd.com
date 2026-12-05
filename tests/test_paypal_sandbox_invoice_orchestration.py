@@ -22,6 +22,11 @@ INVENTORY = {
     "worker_version":UUID(3), "domain_id":UUID(4), "hostname":"invoice-sandbox-isolated.jadeltechrd.com",
     "access_app_id":UUID(5), "access_token_id":UUID(6),
 }
+DEV_SUFFIX = "sandbox-fixture"
+DEV_ACCOUNT = "b"*32
+DEV_INVENTORY = {k:v for k,v in INVENTORY.items() if k != "domain_id"}
+DEV_INVENTORY.update(account_id=DEV_ACCOUNT, transport=rail.DEV_MODE,
+                     hostname=INVENTORY["worker"]+"."+DEV_SUFFIX+".workers.dev")
 BODY = {
     "result":"SANDBOX_DRAFT_VERIFIED","reviewed_sha":SHA,"invoice_sha256":"1"*64,
     "quote_sha256":"2"*64,"quote_digest":"3"*64,"currency":"USD","upfront_minor":90000,
@@ -38,6 +43,11 @@ ENV = {
     "CF_ACCESS_CLIENT_SECRET":"fixture-access-secret-token",
     "SANDBOX_INVOICE_RAIL_HMAC_KEY":"ab"*32,
 }
+
+
+DEV_ENV = {**ENV, "INVOICE_SANDBOX_INVENTORY_JSON":json.dumps(DEV_INVENTORY),
+           "INVOICE_SANDBOX_WORKERS_DEV_ARMED":"true", "INVOICE_SANDBOX_WORKERS_DEV_ACCOUNT_ID":DEV_ACCOUNT,
+           "INVOICE_SANDBOX_WORKERS_DEV_ACCOUNT_SUFFIX":DEV_SUFFIX}
 
 
 class Records:
@@ -64,6 +74,16 @@ class Records:
         self.receipt = deepcopy(BODY)
         self.post_error = None
 
+    def workers_dev(self):
+        self.subdomain["enabled"] = True
+        self.account_subdomain = {"subdomain":DEV_SUFFIX}
+        self.app.update(domain=DEV_INVENTORY["hostname"],
+                        destinations=[{"type":"public","uri":DEV_INVENTORY["hostname"]}])
+        bindings = self.version["resources"]["bindings"]
+        next(b for b in bindings if b["name"]=="STAGE_EXPECTED_HOST")["text"] = DEV_INVENTORY["hostname"]
+        bindings.append({"name":"STAGE_WORKERS_DEV_ARMED","type":"plain_text","text":"true"})
+        return self
+
     def __call__(self, host, path, verb="GET", headers=None, body=None):
         self.calls.append((host,path,verb,headers,body))
         if verb == "POST":
@@ -79,6 +99,7 @@ class Records:
             elif "/deployments?" in path: result = self.active
             elif "/versions/" in path: result = self.version
             elif "/workers/domains/" in path: result = self.domain
+            elif path.endswith("/workers/subdomain"): result = self.account_subdomain
             elif path.endswith("/subdomain"): result = self.subdomain
             elif "/policies?" in path: result = self.policies
             elif "/access/apps/" in path: result = self.app
@@ -112,6 +133,41 @@ class OrchestrationTests(unittest.TestCase):
             self.assertIn(dest, ("api.cloudflare.com","api.github.com"))
             self.assertEqual(method,"GET")
             self.assertNotIn("CF-Access-Client-Secret",values)
+
+    def test_workers_dev_reads_stable_account_and_script_metadata_and_posts_once_exact_host(self):
+        r = Records().workers_dev()
+        self.assertEqual(self.invoke(r,env=DEV_ENV),BODY)
+        self.assertEqual([x[0] for x in r.posts()],[DEV_INVENTORY["hostname"]])
+        cf = [x[1] for x in r.calls if x[0]=="api.cloudflare.com"]
+        root = "/client/v4/accounts/"+DEV_ACCOUNT
+        self.assertTrue(all(x.startswith(root+"/") for x in cf))
+        self.assertIn(root+"/workers/subdomain",cf)
+        self.assertIn(root+"/workers/scripts/"+DEV_INVENTORY["worker"]+"/subdomain",cf)
+        self.assertFalse(any("/workers/domains/" in x for x in cf))
+        with self.assertRaisesRegex(rail.Halt,"HOST_NOT_ALLOWLISTED"):
+            rail.request(DEV_INVENTORY["hostname"],rail.PATH,verb="POST",body=b"{}")
+
+    def test_workers_dev_missing_or_wrong_arming_account_route_and_access_fail_closed(self):
+        for k,v in (("INVOICE_SANDBOX_WORKERS_DEV_ARMED",""),
+                    ("INVOICE_SANDBOX_WORKERS_DEV_ACCOUNT_ID",INVENTORY["account_id"]),
+                    ("INVOICE_SANDBOX_WORKERS_DEV_ACCOUNT_SUFFIX","wrong-account"),
+                    ("INVOICE_SANDBOX_INVENTORY_JSON",json.dumps(dict(DEV_INVENTORY,hostname="jadeltechrd.com"))),
+                    ("INVOICE_SANDBOX_INVENTORY_JSON",json.dumps(dict(DEV_INVENTORY,hostname="*.workers.dev")))):
+            r=Records().workers_dev()
+            with self.assertRaises(rail.Halt):
+                self.invoke(r,env={**DEV_ENV,k:v})
+            self.assertFalse(r.posts())
+        for mutate in (lambda r:r.account_subdomain.clear(),lambda r:r.account_subdomain.update(subdomain="other"),
+                       lambda r:r.subdomain.update(previews_enabled=True), lambda r:r.subdomain.pop("previews_enabled"),
+                       lambda r:r.app.pop("destinations"), lambda r:r.app["destinations"][0].update(uri="*.workers.dev"),
+                       lambda r:r.app["destinations"].append({"type":"public","uri":"jadeltechrd.com"}),
+                       lambda r:r.policies.append({"decision":"bypass"}),
+                       lambda r:r.version["resources"]["bindings"][-1].update(text="false")):
+            r=Records().workers_dev()
+            mutate(r)
+            with self.assertRaises(rail.Halt):
+                self.invoke(r,env=DEV_ENV)
+            self.assertFalse(r.posts())
 
     def test_preflight_only_does_not_read_cloudflare_or_send(self):
         r=Records()
