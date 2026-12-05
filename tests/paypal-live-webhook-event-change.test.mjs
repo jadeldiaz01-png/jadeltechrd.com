@@ -15,16 +15,39 @@ test('LIVE webhook update is exact-SHA gated and requires the worker capture gua
   assert.doesNotMatch(workflow, /user\/tokens\/verify/);
   assert.match(workflow, /name: jadeltechrd/);
   assert.match(workflow, /needs: worker-config/);
-  assert.match(workflow, /WORKER_PAYPAL_ENVIRONMENT=NOT_LIVE/);
+  assert.match(workflow, /needs\.worker-config\.result == 'success'/);
   assert.match(workflow, /WORKER_REQUIRED_SECRET_BINDING=FAIL/);
-  assert.match(workflow, /reason=ABSENT/);
-  assert.match(workflow, /reason=WRONG_TYPE/);
-  assert.match(workflow, /reason=ENABLED/);
-  assert.match(workflow, /WORKER_FINANCIAL_EXECUTION_AUTHORIZED=EXPLICIT_TRUE/);
-  assert.match(workflow, /capture_max.*25000/);
-  for (const flag of ['PAYPAL_AUTOMATIC_CAPTURE_ENABLED', 'PAYPAL_AUTOMATIC_RECONCILIATION_ENABLED', 'FINANCIAL_EXECUTION_AUTHORIZED']) {
-    assert.match(workflow, new RegExp(`${flag}.*false|false.*${flag}`, 's'));
+  assert.match(workflow, /EXPECTED_PRIOR_WORKER_VERSION:[^\n]+inputs\.expected_prior_worker_version/);
+  assert.match(workflow, /WORKER_WEBHOOK_BASELINE=FAIL_ACTIVE_VERSION_MISMATCH/);
+  assert.match(workflow, /WORKER_WEBHOOK_BASELINE=FAIL_UNSAFE_FLAGS/);
+  assert.match(workflow, /WORKER_WEBHOOK_BASELINE=FAIL_CONCURRENT_DRIFT/);
+  assert.match(workflow, /CLOUDFLARE_API_TOKEN_RAW: \$\{\{ secrets\.CLOUDFLARE_D1_READONLY_API_TOKEN \}\}/);
+});
+
+test('preparation and activation share a fail-closed baseline without forming a circular prerequisite', () => {
+  const activation = fs.readFileSync('.github/workflows/paypal-live-activate.yml', 'utf8');
+  const deploy = fs.readFileSync('.github/workflows/deploy-commercial-runtime.yml', 'utf8');
+  const guard = fs.readFileSync('scripts/paypal-live-baseline-contract.sh', 'utf8');
+  for (const step of [workflow, activation, deploy]) {
+    assert.match(step, /group: jadel-commercial-runtime-production-deploy/);
+    assert.match(step, /cancel-in-progress: false/);
   }
+  for (const step of [workflow, activation]) {
+    assert.match(step, /source [^\n]*scripts\/paypal-live-baseline-contract\.sh/);
+    assert.match(step, /paypal_live_active_version_matches "\$EXPECTED_PRIOR_WORKER_VERSION"/);
+    assert.match(step, /paypal_live_version_is_fail_closed "\$EXPECTED_PRIOR_WORKER_VERSION"/);
+  }
+  for (const flag of ['PAYPAL_ORDER_CREATION_ENABLED','PAYPAL_LIVE_ORDER_CREATION_ENABLED','PAYPAL_AUTOMATIC_CAPTURE_ENABLED','PAYPAL_AUTOMATIC_RECONCILIATION_ENABLED','PAYPAL_SUBSCRIPTIONS_ENABLED','PRODUCTION_AUTHORIZED','FINANCIAL_EXECUTION_AUTHORIZED']) {
+    assert.ok(guard.includes(flag + ':"false"'),flag);
+  }
+  assert.match(guard, /PAYPAL_AUTOMATIC_CAPTURE_MAX_MINOR:"0"/);
+  assert.match(guard, /MAX_AUTONOMOUS_CAPITAL_USD:"0"/);
+  const guardStep = workflow.indexOf('paypal_live_version_is_fail_closed');
+  const patchStep = workflow.indexOf('-X PATCH');
+  const providerStep = activation.indexOf('required_events=("CHECKOUT.ORDER.APPROVED"');
+  assert.ok(guardStep > 0 && patchStep > guardStep);
+  assert.ok(providerStep > 0 && providerStep < activation.indexOf('npx wrangler deploy'));
+  assert.doesNotMatch(workflow, /WORKER_FINANCIAL_EXECUTION_AUTHORIZED=EXPLICIT_TRUE|test "\$capture_max" = 25000/);
 });
 
 test('mutation only adds CHECKOUT.ORDER.APPROVED to the existing webhook event list', () => {
