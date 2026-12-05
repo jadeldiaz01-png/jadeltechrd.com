@@ -16,7 +16,7 @@ assert.equal(require("workerd/package.json").version,"1.20260828.1");
 
 const ROOT=fileURLToPath(new URL("../../../../",import.meta.url));
 const SHA="a".repeat(40), KEY="ab".repeat(32);
-const HOST="invoice-sandbox.fixture.invalid", PATH="/internal/sandbox-invoice-draft/execute";
+const HOST="invoice-sandbox-fixture.jadeltechrd.com", PATH="/internal/sandbox-invoice-draft/execute";
 const NS="jadel-catalog-invoice-sandbox-fixture", ORIGIN="https://api-m.sandbox.paypal.com";
 const ID="INV2-AAAA-BBBB-CCCC-DDDD";
 const PAYER="sb-testpayer1234@personal.example.com", BUSINESS="sb-testseller9876@business.example.com";
