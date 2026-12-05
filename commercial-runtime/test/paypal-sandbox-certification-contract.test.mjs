@@ -38,3 +38,12 @@ test("already-completed automatic Sandbox orders are observed, never captured ag
   assert.notEqual(automatic, "");
   assert.doesNotMatch(automatic, /\/v2\/checkout\/orders\/\$paypal_order_id\/capture/);
 });
+
+
+test("Sandbox rejects unrelated replays and records unavailable resend without a false pass", () => {
+  assert.ok(provider.includes("paypal_webhook_replay_idempotent digest=$replay_digest"));
+  assert.ok(provider.includes("PAYPAL_SANDBOX_RESEND_HTTP="));
+  assert.ok(provider.includes("PAYPAL_SANDBOX_RESEND_EVENT_LOOKUP_HTTP="));
+  assert.match(provider, /replay_count" = 1/);
+  assert.match(certifier, /PAYPAL_SANDBOX_EXACTLY_ONCE_COUNTS=PASS events=1 ledger=1 settlements=1/);
+});

@@ -379,11 +379,14 @@ if [ "$PHASE" = auto_capture_certify ]; then
   test "$event_count" = 1 || { echo "PAYPAL_SANDBOX_CAPTURE_EVENT_COUNT=$event_count" >&2; exit 41; }
   event_id=$(jq -r --arg capture "$capture_id" --arg order "$paypal_order_id" \
     '.events[] | select(.event_type=="PAYMENT.CAPTURE.COMPLETED" and .resource.id==$capture and .resource.supplementary_data.related_ids.order_id==$order) | .id' <<<"$events")
+  [[ "$event_id" =~ ^[A-Za-z0-9-]{1,128}$ ]] || { echo 'PAYPAL_SANDBOX_CAPTURE_EVENT_ID_INVALID=YES' >&2; exit 41; }
+  replay_digest=$(printf '%s\n%s' "$event_id" "$capture_id" | sha256sum | cut -d' ' -f1)
   tail_log=$(mktemp)
+  resend_body=$(mktemp)
   tail_pid=""
   cleanup_tail() {
     if [ -n "$tail_pid" ]; then kill "$tail_pid" 2>/dev/null || true; wait "$tail_pid" 2>/dev/null || true; fi
-    rm -f "$tail_log"
+    rm -f "$tail_log" "$resend_body"
   }
   trap cleanup_tail EXIT
   pushd commercial-runtime >/dev/null
@@ -392,16 +395,35 @@ if [ "$PHASE" = auto_capture_certify ]; then
   popd >/dev/null
   sleep 5
   kill -0 "$tail_pid" 2>/dev/null || { echo 'PAYPAL_SANDBOX_WORKER_TAIL_START=FAIL' >&2; exit 44; }
+
   resend_payload=$(jq -n --arg webhook "$webhook_id" '{webhook_ids:[$webhook]}')
-  curl --fail-with-body -sS -X POST \
-    -H "Authorization: Bearer $paypal_token" -H 'Content-Type: application/json' \
-    --data "$resend_payload" \
-    "$PAYPAL_SANDBOX_API/v1/notifications/webhooks-events/$event_id/resend" >/dev/null
+  event_url="$PAYPAL_SANDBOX_API/v1/notifications/webhooks-events/$event_id"
+  resend_status=""
+  for attempt in 1 2 3; do
+    # PayPal may list the event before its details/resend API is ready.
+    lookup_status=$(curl -sS --max-time 10 -o "$resend_body" -w '%{http_code}' \
+      -H "Authorization: Bearer $paypal_token" "$event_url") || { echo 'PAYPAL_SANDBOX_RESEND_EVENT_LOOKUP_TRANSPORT=FAIL' >&2; exit 45; }
+    echo "PAYPAL_SANDBOX_RESEND_EVENT_LOOKUP_HTTP=$lookup_status"
+    if [ "$lookup_status" = 404 ]; then sleep 2; continue; fi
+    [ "$lookup_status" = 200 ] || exit 45
+    jq -e --arg event "$event_id" --arg order "$paypal_order_id" --arg capture "$capture_id" \
+      '.id==$event and .event_type=="PAYMENT.CAPTURE.COMPLETED" and .resource.id==$capture and .resource.supplementary_data.related_ids.order_id==$order' \
+      "$resend_body" >/dev/null || { echo 'PAYPAL_SANDBOX_RESEND_EVENT_IDENTITY=FAIL' >&2; exit 45; }
+
+    resend_status=$(curl -sS --max-time 10 -o "$resend_body" -w '%{http_code}' -X POST \
+      -H "Authorization: Bearer $paypal_token" -H 'Content-Type: application/json' \
+      --data "$resend_payload" "$event_url/resend") || { echo 'PAYPAL_SANDBOX_RESEND_TRANSPORT=FAIL' >&2; exit 45; }
+    echo "PAYPAL_SANDBOX_RESEND_HTTP=$resend_status"
+    if [[ "$resend_status" =~ ^2[0-9]{2}$ ]]; then break; fi
+    [ "$resend_status" = 404 ] || exit 45
+    sleep 2
+  done
+  [[ "$resend_status" =~ ^2[0-9]{2}$ ]] || { echo 'PAYPAL_SANDBOX_RESEND_NOT_ACCEPTED=YES' >&2; exit 45; }
   replay_ok=false
   for attempt in $(seq 1 15); do
     pending=$(payment_snapshot)
     replay_count=$(jq -r --arg capture "$capture_id" '[.payments[]? | select(.resource_id==$capture and .event_type=="PAYMENT.CAPTURE.COMPLETED" and .ledger_state=="MATCHED")] | length' <<<"$pending")
-    if [ "$replay_count" = 1 ] && grep -Fq 'paypal_webhook_replay_idempotent' "$tail_log"; then replay_ok=true; break; fi
+    if [ "$replay_count" = 1 ] && grep -Fq "paypal_webhook_replay_idempotent digest=$replay_digest" "$tail_log"; then replay_ok=true; break; fi
     sleep 2
   done
   test "$replay_ok" = true || { echo 'PAYPAL_SANDBOX_WEBHOOK_REPLAY_IDEMPOTENCY=FAIL' >&2; exit 42; }

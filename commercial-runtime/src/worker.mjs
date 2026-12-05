@@ -852,6 +852,10 @@ export async function handlePayPalWebhook(request, env, deps = {}) {
           paypalAutomaticReconciliationEnabled(env) && existing.ledger_id) {
         try {
           const matched = await reconcileVerifiedPayPalCapture(event,facts,existing.ledger_id,env,deps.fetchImpl);
+          if (matched && paypalEnvironment(env) === "sandbox") {
+            const digest = await sha256Hex(`${facts.providerEventId}\n${facts.resourceId}`);
+            console.info(`paypal_webhook_replay_idempotent digest=${digest}`);
+          }
           return json({received:true,replayed:true,ledger_state:matched ? "MATCHED" : "REQUIRES_HUMAN"},200);
         } catch (retryError) {
           console.error("paypal_auto_reconciliation_retryable_failure",{error_code:String(retryError?.message || "PAYMENT_AUTO_RECONCILIATION_FAILED").slice(0,80)});

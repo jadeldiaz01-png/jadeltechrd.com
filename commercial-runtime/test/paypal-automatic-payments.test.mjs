@@ -295,3 +295,29 @@ test("automatic reconciliation leaves amount mismatches for human review", async
   assert.equal(state.settlements.length,0);
   assert.equal(provider.requests.some((item) => item.url.includes("/v2/checkout/orders/")),false);
 });
+
+
+test("Sandbox logs a correlation hash only after a verified capture replay matches", async (t) => {
+  const log = t.mock.method(console, "info", () => {});
+  const provider = providerFetch({ orderStatus:"COMPLETED" });
+  const sha = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("EVENT-CAPTURE-1\n" + CAPTURE_ID))).toString("hex");
+  for (const mode of ["live", "sandbox"]) {
+    const { db, state } = settlementDb(orderRow());
+    const env = baseEnv(db,{ PAYPAL_ENVIRONMENT:mode, PAYPAL_AUTOMATIC_RECONCILIATION_ENABLED:"true" });
+    log.mock.resetCalls();
+    const event = completedCaptureEvent();
+    const requestFor = (body) => {
+      const request = webhookRequest(body);
+      if (mode==="sandbox") request.headers.set("paypal-cert-url","https://api-m.sandbox.paypal.com/certs/test.pem");
+      return request;
+    };
+    const first = await handlePayPalWebhook(requestFor(event),env,{ fetchImpl:provider.fetchImpl });
+    assert.equal(first.status,202);
+    assert.equal(log.mock.callCount(),0);
+    const replay = await handlePayPalWebhook(requestFor(event),env,{ fetchImpl:provider.fetchImpl });
+    assert.deepEqual(await replay.json(),{received:true,replayed:true,ledger_state:"MATCHED"});
+    assert.equal(state.settlements.length,1);
+    assert.deepEqual(log.mock.calls.map(call => call.arguments),
+      mode==="sandbox" ? [[`paypal_webhook_replay_idempotent digest=${sha}`]] : []);
+  }
+});
