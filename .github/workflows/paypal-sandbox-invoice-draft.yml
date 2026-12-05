@@ -1,0 +1,74 @@
+name: PayPal Sandbox invoice draft only (protected, one shot)
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact reviewed protected main commit
+        required: true
+        type: string
+      case_id:
+        description: Exact pre-provisioned isolated Sandbox case UUID
+        required: true
+        type: string
+      consent:
+        description: Type RUN_ONE_PAYPAL_SANDBOX_DRAFT_NOT_SEND
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: paypal-invoice-sandbox-isolated
+  cancel-in-progress: false
+
+env:
+  INPUT_EXPECTED_SHA: ${{ inputs.expected_sha }}
+  INPUT_CASE_ID: ${{ inputs.case_id }}
+  INPUT_CONSENT: ${{ inputs.consent }}
+
+jobs:
+  verify:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'jadeldiaz01-png/jadeltechrd.com' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && inputs.expected_sha == github.sha && inputs.consent == 'RUN_ONE_PAYPAL_SANDBOX_DRAFT_NOT_SEND' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    outputs:
+      approved_environment: ${{ steps.metadata.outputs.approved_environment }}
+    steps:
+      - name: Check out exact protected revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify existing protected environment before referencing it
+        id: metadata
+        env:
+          ORCHESTRATION_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/paypal-sandbox-invoice-orchestration.py preflight
+          echo "approved_environment=paypal-invoice-sandbox-isolated" >> "$GITHUB_OUTPUT"
+
+  one-draft:
+    needs: verify
+    if: ${{ needs.verify.result == 'success' && needs.verify.outputs.approved_environment == 'paypal-invoice-sandbox-isolated' }}
+    environment: ${{ needs.verify.outputs.approved_environment }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - name: Check out exact protected revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify inventory and request a single staged draft
+        env:
+          ORCHESTRATION_GITHUB_TOKEN: ${{ github.token }}
+          INVOICE_SANDBOX_RAIL_ATTESTED: ${{ vars.INVOICE_SANDBOX_RAIL_ATTESTED }}
+          INVOICE_SANDBOX_INVENTORY_JSON: ${{ vars.INVOICE_SANDBOX_INVENTORY_JSON }}
+          CLOUDFLARE_INVOICE_METADATA_READ_TOKEN: ${{ secrets.CLOUDFLARE_INVOICE_METADATA_READ_TOKEN }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          SANDBOX_INVOICE_RAIL_HMAC_KEY: ${{ secrets.SANDBOX_INVOICE_RAIL_HMAC_KEY }}
+        run: python3 scripts/paypal-sandbox-invoice-orchestration.py once
