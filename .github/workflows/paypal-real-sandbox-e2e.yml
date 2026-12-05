@@ -76,6 +76,9 @@ jobs:
       - name: Run payment safety and negative contract tests
         run: node --test commercial-runtime/test/paypal-automatic-payments.test.mjs commercial-runtime/test/paypal-webhook.test.mjs commercial-runtime/test/payment-reconciliation.test.mjs commercial-runtime/test/paypal-sandbox-certification-contract.test.mjs
 
+      - name: Verify Sandbox provider response contract
+        run: bash scripts/test-paypal-sandbox-replay-preflight.sh
+
       - name: Resolve, migrate and optionally seed isolated sandbox D1
         id: d1
         shell: bash

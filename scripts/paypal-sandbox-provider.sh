@@ -42,16 +42,7 @@ if [ "$PHASE" = replay_verify_only ]; then
   [[ "$INPUT_PAYPAL_ORDER_ID" =~ ^[A-Z0-9]{8,32}$ ]] || exit 31
   observed_order=$(curl --fail-with-body -sS --max-time 15 -H "Authorization: Bearer $paypal_token" \
     "$PAYPAL_SANDBOX_API/v2/checkout/orders/$INPUT_PAYPAL_ORDER_ID")
-  jq -e --arg id "$INPUT_PAYPAL_ORDER_ID" '
-    .id == $id and .status == "COMPLETED" and (.purchase_units|length) == 1 and
-    (.purchase_units[0] |
-      (.custom_id|type == "string" and length > 0) and
-      .amount == {currency_code:"USD",value:"250.00"} and
-      (.payments.captures|length) == 1 and
-      (.payments.captures[0] |
-        (.id|type == "string" and length > 0) and .status=="COMPLETED" and
-        .amount == {currency_code:"USD",value:"250.00"}))
-  ' <<<"$observed_order" >/dev/null || { echo 'PAYPAL_SANDBOX_ORDER_NOT_ALREADY_COMPLETED=YES' >&2; exit 34; }
+  paypal_require_existing_sandbox_capture "$INPUT_PAYPAL_ORDER_ID" <<<"$observed_order" || exit 34
   echo 'PAYPAL_SANDBOX_EXISTING_CAPTURE_ONLY=PASS captures=1 amount_minor=25000'
 fi
 

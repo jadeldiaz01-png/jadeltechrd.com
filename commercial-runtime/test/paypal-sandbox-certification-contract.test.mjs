@@ -35,8 +35,10 @@ test("automatic certification discovers exactly one settlement from read-only D1
 
 test("Sandbox replay preflights a completed capture and deploys without payment authority", () => {
   assert.ok(provider.indexOf("observed_order=$(curl") < provider.indexOf("wrangler deploy"));
-  assert.match(provider,/\.status == "COMPLETED"/);
-  assert.match(provider,/\(\.payments\.captures\|length\) == 1/);
+  const checker = read("scripts/paypal-sandbox-provider-status.sh");
+  assert.match(provider,/paypal_require_existing_sandbox_capture/);
+  assert.match(checker,/order_completed: \(\.status == "COMPLETED"\)/);
+  assert.match(checker,/capture_count: \(\(\$unit\.payments\.captures \| length\) == 1\)/);
   const config = provider.split('if $phase=="replay_verify_only" then {')[1]?.split('} else {} end')[0] ?? "";
   for (const flag of ["PAYPAL_ORDER_CREATION_ENABLED","PAYPAL_AUTOMATIC_CAPTURE_ENABLED",
     "PAYPAL_AUTOMATIC_RECONCILIATION_ENABLED","PAYPAL_SUBSCRIPTIONS_ENABLED","FINANCIAL_EXECUTION_AUTHORIZED"]) {
