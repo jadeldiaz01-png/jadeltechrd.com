@@ -64,7 +64,7 @@ function baseEnv(db, overrides = {}) {
     PAYPAL_LIVE_ORDER_CREATION_ENABLED:"true",
     PRODUCTION_AUTHORIZED:"true",
     MAX_AUTONOMOUS_CAPITAL_USD:"0",
-    PAYPAL_AUTOMATIC_CAPTURE_MAX_MINOR:"50000",
+    PAYPAL_AUTOMATIC_CAPTURE_MAX_MINOR:"25000",
     DB:db,
     ...overrides,
   };
@@ -133,7 +133,7 @@ function orderLookupDb(row, { onBatch=()=>{} } = {}) {
 }
 
 function settlementDb(row) {
-  const state = { eventId:null, ledgerId:null, ledgerState:null, settlements:[], batches:[] };
+  const state = { eventId:null, ledgerId:null, ledgerState:null, settlements:[], batches:[], replayReceipts:[] };
   const db = {
     prepare(sql) {
       return { bind(...values) {
@@ -146,6 +146,11 @@ function settlementDb(row) {
               item.payment_order_id === values[0] || item.ledger_id === values[1]) };
           }
           return { results:[] };
+        },
+        async run() {
+          if (!sql.startsWith("INSERT INTO paypal_sandbox_replay_receipts")) throw new Error("unexpected test write");
+          state.replayReceipts.push(values);
+          return { success:true };
         },
         async first() {
           if (sql.includes("FROM payment_events WHERE provider_event_id")) {
@@ -294,4 +299,70 @@ test("automatic reconciliation leaves amount mismatches for human review", async
   assert.deepEqual(state.batches,[2]);
   assert.equal(state.settlements.length,0);
   assert.equal(provider.requests.some((item) => item.url.includes("/v2/checkout/orders/")),false);
+});
+
+
+test("Sandbox replay-only mode receipts the signed matched capture without financial side effects", async () => {
+  const receipts = [];
+  const provider = providerFetch({ onCapture:() => assert.fail("replay must never capture") });
+  const db = {
+    prepare(sql) {
+      return { bind(...params) {
+        return {
+          async first() {
+            assert.match(sql,/e\.verification_status='VERIFIED' AND l\.ledger_state='MATCHED'/);
+            return JSON.stringify(params) === JSON.stringify(["EVENT-CAPTURE-1",CAPTURE_ID,"250.00","USD"]) ?
+              {ledger_id:"existing"} : null;
+          },
+          async run() {
+            assert.match(sql,/^INSERT INTO paypal_sandbox_replay_receipts/);
+            receipts.push(params);
+          },
+        };
+      } };
+    },
+    async batch() { assert.fail("replay must never write payment events, ledger, or settlements"); },
+  };
+  const env = baseEnv(db,{
+    PAYPAL_ENVIRONMENT:"sandbox", PAYPAL_SANDBOX_REPLAY_RECEIPTS:"true",
+    // Even if flags were accidentally true, the replay listener cannot process these.
+    PAYPAL_AUTOMATIC_CAPTURE_ENABLED:"true", PAYPAL_AUTOMATIC_RECONCILIATION_ENABLED:"true",
+    FINANCIAL_EXECUTION_AUTHORIZED:"true",
+  });
+  const requestFor = (body) => {
+    const request = webhookRequest(body);
+    request.headers.set("paypal-cert-url","https://api-m.sandbox.paypal.com/certs/test.pem");
+    return request;
+  };
+  for (const event of [approvedOrderEvent(), completedCaptureEvent("UNKNOWN-EVENT"),
+    completedCaptureEvent("EVENT-CAPTURE-1",{ amount:{value:"249.99",currency_code:"USD"} })]) {
+    const ignored = await handlePayPalWebhook(requestFor(event),env,{ fetchImpl:provider.fetchImpl });
+    assert.equal(ignored.status,202);
+    assert.equal((await ignored.json()).capture_performed,false);
+    assert.equal(receipts.length,0);
+  }
+  const badSignature = await handlePayPalWebhook(requestFor(completedCaptureEvent()),env,{
+    fetchImpl:(url, options) => String(url).endsWith("/verify-webhook-signature") ?
+      Response.json({ verification_status:"FAILURE" }) : provider.fetchImpl(url,options),
+  });
+  assert.equal(badSignature.status,403);
+  assert.equal(receipts.length,0);
+  const replay = await handlePayPalWebhook(requestFor(completedCaptureEvent()),env,{ fetchImpl:provider.fetchImpl });
+  assert.equal(replay.status,200);
+  assert.deepEqual(await replay.json(),{received:true,replayed:true,ledger_state:"MATCHED"});
+  const sha = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("EVENT-CAPTURE-1\n" + CAPTURE_ID))).toString("hex");
+  assert.deepEqual(receipts.map(([digest])=>digest),[sha]);
+  assert.match(receipts[0][1],/Z$/);
+  assert.equal(provider.requests.some(({url})=>url.includes("/v2/checkout/orders/")),false);
+});
+
+test("the Sandbox replay flag cannot alter the LIVE listener", async () => {
+  const { db, state } = settlementDb(orderRow());
+  const env = baseEnv(db,{PAYPAL_SANDBOX_REPLAY_RECEIPTS:"true",PAYPAL_AUTOMATIC_RECONCILIATION_ENABLED:"true"});
+  const provider = providerFetch({orderStatus:"COMPLETED"});
+  await handlePayPalWebhook(webhookRequest(completedCaptureEvent()),env,{fetchImpl:provider.fetchImpl});
+  const replay = await handlePayPalWebhook(webhookRequest(completedCaptureEvent()),env,{fetchImpl:provider.fetchImpl});
+  assert.equal(replay.status,200);
+  assert.equal(state.settlements.length,1);
+  assert.equal(state.replayReceipts.length,0);
 });

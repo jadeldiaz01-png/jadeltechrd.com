@@ -22,7 +22,8 @@ for (const [name, source] of surfaces) {
     assert.doesNotMatch(hero, /PayPal LIVE webhook|Evidence ledger|Payment evidence|Policy gate|ORCHESTRATOR/i);
     assert.match(payments, /PayPal LIVE webhook|webhook (?:PayPal )?LIVE configurado/i);
     assert.match(payments, /primera conciliación positiva|primera captura real/i);
-    assert.match(source, /US\$14,800/);
+    assert.doesNotMatch(source, /US\$14,800/);
+    assert.match(payments, /checkout PayPal LIVE no está habilitado/i);
     assert.equal([...hero.matchAll(/class="console-state"/g)].length, 1);
     assert.match(payments, /no se marca PAID sin coincidencia exacta|solo se marca PAID después de validar/i);
     assert.doesNotMatch(source, /webhook firmado y ledger de pagos pendientes de validación|webhook and ledger reconciliation not yet verified/i);
@@ -76,6 +77,14 @@ test("monthly public prices require explicit PayPal subscription approval", () =
   assert.ok(recurring.length > 0);
   assert.ok(recurring.every(id => discovery.services.some(service => service.id === id)));
   assert.ok(recurring.every(id => ('monthly' in SERVICE_PRICING_CATALOG[id]) || ('monthly_pack' in SERVICE_PRICING_CATALOG[id])));
-  assert.match(fallback, /aprobación expresa de la suscripción en PayPal/i);
-  assert.match(app, /suscripción separada que el comprador debe aprobar en PayPal/i);
+  assert.match(fallback, /suscripciones PayPal no están habilitadas/i);
+  assert.match(app, /suscripciones PayPal no están habilitadas/i);
 });
+
+for (const path of ['solicitar-proyecto.html', 'en/request-project.html', 'en/index.html']) {
+  test(`${path} does not offer an active checkout or the obsolete ceiling`, () => {
+    const source = fs.readFileSync(path, 'utf8');
+    assert.doesNotMatch(source, /14,800/);
+    assert.match(source, /checkout PayPal LIVE no está habilitado|PayPal LIVE checkout is not enabled/i);
+  });
+}

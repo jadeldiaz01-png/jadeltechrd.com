@@ -37,10 +37,29 @@ test "$(jq -r '.event_type' <<<"$row")" = PAYMENT.CAPTURE.COMPLETED
 test "$(jq -r '.verification_status' <<<"$row")" = VERIFIED
 test "$(jq -r '.settlement_status' <<<"$row")" = MATCHED
 
-if [ "$AUTOMATIC_MODE" = true ]; then
-  test "$WEBHOOK_REPLAY_STATUS" = PASS || { echo 'PAYPAL_SANDBOX_REPLAY_EVIDENCE_MISSING=YES' >&2; exit 4; }
+if [ "$REPLAY_VERIFY_ONLY" = true ]; then
+  test "$WEBHOOK_REPLAY_STATUS" = REQUEST_ACCEPTED || { echo 'PAYPAL_SANDBOX_REPLAY_EVIDENCE_MISSING=YES' >&2; exit 4; }
   test "$MISMATCH_NEGATIVE_TEST_STATUS" = PASS || { echo 'PAYPAL_SANDBOX_MISMATCH_TEST_MISSING=YES' >&2; exit 4; }
-  count_payload=$(jq -n --arg capture "$CAPTURE_ID" --arg po "$PAYMENT_ORDER_ID" '{sql:"SELECT (SELECT COUNT(*) FROM payment_events WHERE event_type=? AND resource_id=?) AS event_count,(SELECT COUNT(*) FROM payment_ledger l JOIN payment_events e ON e.provider_event_id=l.provider_event_id WHERE e.event_type=? AND e.resource_id=? AND l.ledger_state=?) AS ledger_count,(SELECT COUNT(*) FROM sales_settlements WHERE payment_order_id=? AND status=?) AS settlement_count",params:["PAYMENT.CAPTURE.COMPLETED",$capture,"PAYMENT.CAPTURE.COMPLETED",$capture,"MATCHED",$po,"MATCHED"]}')
+  [[ "${REPLAY_DIGEST:-}" =~ ^[0-9a-f]{64}$ ]] &&
+    [[ "${REPLAY_STARTED_AT:-}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$ ]] ||
+    { echo 'PAYPAL_SANDBOX_REPLAY_INPUT_INVALID=YES' >&2; exit 4; }
+  receipt_payload=$(jq -n --arg digest "$REPLAY_DIGEST" --arg since "$REPLAY_STARTED_AT" \
+    '{sql:"SELECT received_at FROM paypal_sandbox_replay_receipts WHERE replay_digest=? AND received_at>=?",params:[$digest,$since]}')
+  receipt_count=0
+  for attempt in $(seq 1 48); do
+    receipt=$(curl --fail-with-body -sS --max-time 8 -X POST \
+      -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+      --data "$receipt_payload" "https://api.cloudflare.com/client/v4/accounts/$account_id/d1/database/$DATABASE_ID/query")
+    jq -e '.success == true and (.result[0].results | type == "array")' <<<"$receipt" >/dev/null
+    receipt_count=$(jq -r '.result[0].results | length' <<<"$receipt")
+    if [ "$receipt_count" = 1 ]; then break; fi
+    [ "$receipt_count" = 0 ] || exit 6
+    sleep 5
+  done
+  test "$receipt_count" = 1 || { echo 'PAYPAL_SANDBOX_REPLAY_RECEIPT=NOT_OBSERVED' >&2; exit 6; }
+  echo 'PAYPAL_SANDBOX_REPLAY_RECEIPT=PASS'
+  WEBHOOK_REPLAY_STATUS=PASS
+  count_payload=$(jq -n --arg capture "$CAPTURE_ID" --arg po "$PAYMENT_ORDER_ID" '{sql:"SELECT (SELECT COUNT(*) FROM payment_events WHERE event_type=? AND resource_id=?) AS event_count,(SELECT COUNT(*) FROM payment_ledger l JOIN payment_events e ON e.provider_event_id=l.provider_event_id WHERE e.event_type=? AND e.resource_id=?) AS ledger_count,(SELECT COUNT(*) FROM sales_settlements WHERE payment_order_id=?) AS settlement_count",params:["PAYMENT.CAPTURE.COMPLETED",$capture,"PAYMENT.CAPTURE.COMPLETED",$capture,$po]}')
   counts=$(curl --fail-with-body -sS -X POST \
     -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
     --data "$count_payload" \
@@ -75,7 +94,7 @@ jq -n \
   --arg payment_order_sha256 "$payment_order_hash" \
   --arg ledger_sha256 "$ledger_hash" \
   --arg settlement_sha256 "$settlement_hash" \
-  --arg capture_mode "$([ "$AUTOMATIC_MODE" = true ] && printf automatic_sandbox || printf supervised_sandbox)" \
+  --arg capture_mode "$([ "$REPLAY_VERIFY_ONLY" = true ] && printf existing_capture_replay_sandbox || printf supervised_sandbox)" \
   --arg replay_status "${WEBHOOK_REPLAY_STATUS:-NOT_RUN}" \
   --arg mismatch_test_status "${MISMATCH_NEGATIVE_TEST_STATUS:-NOT_RUN}" \
   '{
@@ -86,7 +105,7 @@ jq -n \
     observed_at:$observed_at,
     paypal_environment:"sandbox",
     capture_mode:$capture_mode,
-    exactly_once_checks:(if $capture_mode=="automatic_sandbox" then {
+    exactly_once_checks:(if $capture_mode=="existing_capture_replay_sandbox" then {
       webhook_replay:$replay_status,
       amount_mismatch_negative_contract_test:$mismatch_test_status,
       payment_events:1,

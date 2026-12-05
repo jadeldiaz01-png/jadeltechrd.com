@@ -11,12 +11,20 @@ on:
           - prepare
           - prepare_auto
           - capture_certify
-          - auto_capture_certify
+          - replay_verify_only
           - recover_certify
+      expected_sha:
+        description: Exact approved SHA, required for replay_verify_only
+        required: false
+        type: string
       paypal_order_id:
         description: Required for capture/recovery phases; use the sandbox order id from prepare
         required: false
         type: string
+
+concurrency:
+  group: jadel-paypal-sandbox-e2e
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -41,6 +49,7 @@ jobs:
       project_id: ${{ steps.d1.outputs.project_id }}
     env:
       PHASE: ${{ inputs.phase }}
+      EXPECTED_SHA: ${{ inputs.expected_sha }}
       CLOUDFLARE_D1_API_TOKEN_RAW: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID_RAW: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
     steps:
@@ -49,6 +58,16 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Require exact approval before Sandbox replay verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$PHASE" = replay_verify_only ]; then
+            [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+            test "$GITHUB_SHA" = "$EXPECTED_SHA"
+            test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          fi
+
       - name: Use Node 22
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -56,6 +75,9 @@ jobs:
 
       - name: Run payment safety and negative contract tests
         run: node --test commercial-runtime/test/paypal-automatic-payments.test.mjs commercial-runtime/test/paypal-webhook.test.mjs commercial-runtime/test/payment-reconciliation.test.mjs commercial-runtime/test/paypal-sandbox-certification-contract.test.mjs
+
+      - name: Verify Sandbox provider response contract
+        run: bash scripts/test-paypal-sandbox-replay-preflight.sh
 
       - name: Resolve, migrate and optionally seed isolated sandbox D1
         id: d1
@@ -76,9 +98,10 @@ jobs:
       settlement_id: ${{ steps.provider.outputs.settlement_id }}
       capture_id: ${{ steps.provider.outputs.capture_id }}
       webhook_replay_status: ${{ steps.provider.outputs.webhook_replay_status }}
+      replay_digest: ${{ steps.provider.outputs.replay_digest }}
+      replay_started_at: ${{ steps.provider.outputs.replay_started_at }}
     env:
       PHASE: ${{ inputs.phase }}
-      AUTOMATIC_MODE: ${{ inputs.phase == 'prepare_auto' || inputs.phase == 'auto_capture_certify' }}
       INPUT_PAYPAL_ORDER_ID: ${{ inputs.paypal_order_id }}
       DATABASE_ID: ${{ needs.prepare-sandbox-d1.outputs.database_id }}
       PROJECT_ID: ${{ needs.prepare-sandbox-d1.outputs.project_id }}
@@ -104,7 +127,7 @@ jobs:
         run: bash scripts/paypal-sandbox-provider.sh
 
   certify-sandbox-result:
-    if: ${{ inputs.phase == 'capture_certify' || inputs.phase == 'auto_capture_certify' || inputs.phase == 'recover_certify' }}
+    if: ${{ inputs.phase == 'capture_certify' || inputs.phase == 'replay_verify_only' || inputs.phase == 'recover_certify' }}
     needs:
       - prepare-sandbox-d1
       - paypal-sandbox-phase
@@ -120,8 +143,10 @@ jobs:
       SETTLEMENT_ID: ${{ needs.paypal-sandbox-phase.outputs.settlement_id }}
       PAYPAL_ORDER_ID: ${{ needs.paypal-sandbox-phase.outputs.paypal_order_id }}
       CAPTURE_ID: ${{ needs.paypal-sandbox-phase.outputs.capture_id }}
-      AUTOMATIC_MODE: ${{ inputs.phase == 'auto_capture_certify' }}
+      REPLAY_VERIFY_ONLY: ${{ inputs.phase == 'replay_verify_only' }}
       WEBHOOK_REPLAY_STATUS: ${{ needs.paypal-sandbox-phase.outputs.webhook_replay_status }}
+      REPLAY_DIGEST: ${{ needs.paypal-sandbox-phase.outputs.replay_digest }}
+      REPLAY_STARTED_AT: ${{ needs.paypal-sandbox-phase.outputs.replay_started_at }}
       MISMATCH_NEGATIVE_TEST_STATUS: PASS
       CLOUDFLARE_D1_READONLY_API_TOKEN_RAW: ${{ secrets.CLOUDFLARE_D1_READONLY_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID_RAW: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}

@@ -402,7 +402,8 @@ function paypalAutomaticCaptureLimitMinor(env) {
   const value = String(env?.PAYPAL_AUTOMATIC_CAPTURE_MAX_MINOR || "").trim();
   if (!/^\d{1,10}$/.test(value)) return null;
   const amount = Number(value);
-  return Number.isSafeInteger(amount) && amount > 0 ? amount : null;
+  const valid = Number.isSafeInteger(amount) && amount > 0;
+  return valid && (paypalEnvironment(env) !== "live" || amount <= 25_000) ? amount : null;
 }
 
 function validatePayPalOrderCreation(env) {
@@ -809,6 +810,28 @@ export async function handlePayPalWebhook(request, env, deps = {}) {
 
   const facts = paymentFacts(event);
   if (!facts.providerEventId || !facts.eventType) return json({ error:"PAYPAL_EVENT_INVALID" },400);
+  // The Sandbox verifier is a separate listener mode, not an automated payment flow.
+  // It only receipts a signed repeat of an event already verified and matched.
+  if (paypalEnvironment(env) === "sandbox" && envFlagTrue(env,"PAYPAL_SANDBOX_REPLAY_RECEIPTS")) {
+    if (facts.eventType !== "PAYMENT.CAPTURE.COMPLETED" || facts.resourceStatus !== "COMPLETED" ||
+        !facts.resourceId || !facts.grossAmount || !facts.currencyCode) {
+      return json({received:true,ignored:true,capture_performed:false},202);
+    }
+    try {
+      const prior = await env.DB.prepare(
+        "SELECT l.ledger_id FROM payment_events e JOIN payment_ledger l ON l.provider_event_id=e.provider_event_id WHERE e.provider_event_id=? AND e.event_type='PAYMENT.CAPTURE.COMPLETED' AND e.resource_id=? AND e.resource_status='COMPLETED' AND e.gross_amount=? AND e.currency_code=? AND e.verification_status='VERIFIED' AND l.ledger_state='MATCHED'"
+      ).bind(facts.providerEventId,facts.resourceId,facts.grossAmount,facts.currencyCode).first();
+      if (!prior) return json({received:true,ignored:true,capture_performed:false},202);
+      const digest = await sha256Hex(`${facts.providerEventId}\n${facts.resourceId}`);
+      await env.DB.prepare(
+        "INSERT INTO paypal_sandbox_replay_receipts (replay_digest,received_at) VALUES (?,?) ON CONFLICT(replay_digest) DO UPDATE SET received_at=MAX(received_at,excluded.received_at)"
+      ).bind(digest,new Date().toISOString()).run();
+      return json({received:true,replayed:true,ledger_state:"MATCHED"},200);
+    } catch (error) {
+      console.warn("paypal_sandbox_replay_unavailable",{error_code:String(error?.message || "PAYPAL_REPLAY_FAILED").slice(0,80)});
+      return json({error:"PAYPAL_SANDBOX_REPLAY_UNAVAILABLE"},503);
+    }
+  }
   if (facts.eventType === PAYPAL_ORDER_APPROVED_EVENT) {
     if (!paypalAutomaticCaptureEnabled(env)) {
       return json({received:true,ignored:true,capture_performed:false,reason:"AUTOMATIC_CAPTURE_DISABLED"},202);
@@ -1681,7 +1704,7 @@ export async function handleAdminPaymentOrderCreate(request, env, deps = {}) {
   }
   const providerEnabled = providerGate.enabled;
   const providerEnvironment = providerGate.environment;
-  if (providerEnabled && providerEnvironment === "live" && paypalAutomaticCaptureEnabled(env)) {
+  if (providerEnabled && providerEnvironment === "live") {
     const captureLimit = paypalAutomaticCaptureLimitMinor(env);
     const quoteAmount = Number(upfrontAmountMinor);
     if (captureLimit === null || !Number.isSafeInteger(quoteAmount) || quoteAmount <= 0 || quoteAmount > captureLimit) {

@@ -7,6 +7,10 @@ on:
         description: Exact protected main SHA approved for the one-event PayPal LIVE webhook update
         required: true
         type: string
+      expected_prior_worker_version:
+        description: Exact active fail-closed Cloudflare Worker version approved for webhook preparation
+        required: true
+        type: string
       confirmation:
         description: Type ADD_CHECKOUT_ORDER_APPROVED_TO_PAYPAL_LIVE_WEBHOOK
         required: true
@@ -16,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: jadel-paypal-live-webhook-add-approved-event
+  group: jadel-commercial-runtime-production-deploy
   cancel-in-progress: false
 
 env:
@@ -35,7 +39,8 @@ jobs:
     timeout-minutes: 8
     env:
       EXPECTED_SHA: ${{ inputs.expected_sha }}
-      CLOUDFLARE_API_TOKEN_RAW: ${{ secrets.CLOUDFLARE_D1_READONLY_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN || secrets.CF_API_TOKEN || secrets.CLOUDFLARE_TOKEN || secrets.CF_TOKEN }}
+      EXPECTED_PRIOR_WORKER_VERSION: ${{ inputs.expected_prior_worker_version }}
+      CLOUDFLARE_API_TOKEN_RAW: ${{ secrets.CLOUDFLARE_D1_READONLY_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID_RAW: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - name: Checkout exact protected main SHA
@@ -80,72 +85,35 @@ jobs:
             exit 3
           }
 
-          code=$(curl -sS -o "$RUNNER_TEMP/deployments.json" -w '%{http_code}' "${auth[@]}" "https://api.cloudflare.com/client/v4/accounts/$account/workers/scripts/$WORKER_NAME/deployments?per_page=1")
-          test "$code" = 200 && test "$(jq -r '.success' "$RUNNER_TEMP/deployments.json")" = true || {
-            echo "WORKER_DEPLOYMENTS_READ=FAIL HTTP_STATUS=$code" >&2
-            exit 4
-          }
-          test "$(jq '[.result.deployments[]?] | length' "$RUNNER_TEMP/deployments.json")" = 1 || {
-            echo WORKER_ACTIVE_DEPLOYMENT=AMBIGUOUS >&2
-            exit 5
-          }
-          test "$(jq '[.result.deployments[0].versions[]?] | length' "$RUNNER_TEMP/deployments.json")" -ge 1
-          test "$(jq '[.result.deployments[0].versions[]?.percentage] | add' "$RUNNER_TEMP/deployments.json")" = 100 || {
-            echo WORKER_ACTIVE_TRAFFIC=NOT_100_PERCENT >&2
-            exit 5
-          }
+          source scripts/paypal-live-baseline-contract.sh
+          api="https://api.cloudflare.com/client/v4/accounts/$account/workers/scripts/$WORKER_NAME"
+          cf_get() { curl --fail-with-body -sS --max-time 15 "${auth[@]}" "$api/$1"; }
 
-          version_ids=$(jq -r '.result.deployments[0].versions[].version_id' "$RUNNER_TEMP/deployments.json")
-          while IFS= read -r version_id; do
-            [[ "$version_id" =~ ^[0-9a-fA-F-]{36}$ ]]
-            code=$(curl -sS -o "$RUNNER_TEMP/version.json" -w '%{http_code}' "${auth[@]}" "https://api.cloudflare.com/client/v4/accounts/$account/workers/scripts/$WORKER_NAME/versions/$version_id")
-            test "$code" = 200 && test "$(jq -r '.success' "$RUNNER_TEMP/version.json")" = true || {
-              echo "WORKER_VERSION_READ=FAIL HTTP_STATUS=$code" >&2
-              exit 6
-            }
-            bindings=$(jq -c '.result.resources.bindings // []' "$RUNNER_TEMP/version.json")
-            environment=$(jq -r '[.[] | select(.name=="PAYPAL_ENVIRONMENT" and .type=="plain_text")][0].text // "__UNSET__"' <<<"$bindings")
-            test "$environment" = live || {
-              echo WORKER_PAYPAL_ENVIRONMENT=NOT_LIVE >&2
-              exit 7
-            }
-            for secret_name in PAYPAL_CLIENT_ID PAYPAL_CLIENT_SECRET PAYPAL_WEBHOOK_ID; do
-              jq -e --arg name "$secret_name" '[.[] | select(.name==$name and .type=="secret_text")] | length == 1' <<<"$bindings" >/dev/null || {
-                echo "WORKER_REQUIRED_SECRET_BINDING=FAIL name=$secret_name" >&2
-                exit 7
-              }
-            done
-            for flag in PAYPAL_AUTOMATIC_CAPTURE_ENABLED PAYPAL_AUTOMATIC_RECONCILIATION_ENABLED FINANCIAL_EXECUTION_AUTHORIZED; do
-              count=$(jq -r --arg name "$flag" '[.[] | select(.name==$name)] | length' <<<"$bindings")
-              if [ "$count" = 0 ]; then
-                echo "WORKER_LIVE_GUARD=FAIL flag=$flag reason=ABSENT" >&2; exit 7
-              elif [ "$count" != 1 ]; then
-                echo "WORKER_LIVE_GUARD=FAIL flag=$flag reason=DUPLICATE" >&2; exit 7
-              fi
-              type=$(jq -r --arg name "$flag" '[.[] | select(.name==$name)][0].type // empty' <<<"$bindings")
-              if [ "$type" != plain_text ]; then
-                echo "WORKER_LIVE_GUARD=FAIL flag=$flag reason=WRONG_TYPE" >&2; exit 7
-              fi
-              value=$(jq -r --arg name "$flag" '[.[] | select(.name==$name)][0].text // "__UNSET__"' <<<"$bindings")
-              if [ "$value" != true ]; then
-                if [ "$value" = true ]; then reason=ENABLED; else reason=OTHER_VALUE; fi
-                echo "WORKER_LIVE_GUARD=FAIL flag=$flag reason=$reason" >&2; exit 7
-              fi
-            done
-            capture_max=$(jq -r '[.[] | select(.name=="PAYPAL_AUTOMATIC_CAPTURE_MAX_MINOR" and .type=="plain_text")][0].text // "__UNSET__"' <<<"$bindings")
-            test "$capture_max" = 1480000 || {
-              echo WORKER_LIVE_CAPTURE_LIMIT=FAIL >&2
-              exit 7
-            }
-          done <<<"$version_ids"
-          echo WORKER_ACTIVE_VERSIONS=100_PERCENT
-          echo WORKER_AUTOMATIC_CAPTURE_AND_RECONCILIATION=EXPLICIT_TRUE
-          echo WORKER_AUTOMATIC_CAPTURE_MAX_MINOR=1480000
-          echo WORKER_FINANCIAL_EXECUTION_AUTHORIZED=EXPLICIT_TRUE
+          cf_get "deployments?per_page=1" | paypal_live_active_version_matches "$EXPECTED_PRIOR_WORKER_VERSION" || {
+            echo WORKER_WEBHOOK_BASELINE=FAIL_ACTIVE_VERSION_MISMATCH >&2
+            exit 5
+          }
+          version=$(cf_get "versions/$EXPECTED_PRIOR_WORKER_VERSION")
+          paypal_live_version_is_fail_closed "$EXPECTED_PRIOR_WORKER_VERSION" <<<"$version" || {
+            echo WORKER_WEBHOOK_BASELINE=FAIL_UNSAFE_FLAGS >&2
+            exit 7
+          }
+          for secret_name in PAYPAL_CLIENT_ID PAYPAL_CLIENT_SECRET PAYPAL_WEBHOOK_ID; do
+            jq -e --arg name "$secret_name" '
+              [.result.resources.bindings[]? | select(.name==$name)] as $expected |
+              ($expected|length)==1 and $expected[0].type=="secret_text"
+            ' <<<"$version" >/dev/null || { echo "WORKER_REQUIRED_SECRET_BINDING=FAIL name=$secret_name" >&2; exit 7; }
+          done
+          cf_get "deployments?per_page=1" | paypal_live_active_version_matches "$EXPECTED_PRIOR_WORKER_VERSION" || {
+            echo WORKER_WEBHOOK_BASELINE=FAIL_CONCURRENT_DRIFT >&2
+            exit 8
+          }
+          echo "WORKER_WEBHOOK_BASELINE=PASS version=$EXPECTED_PRIOR_WORKER_VERSION"
+
 
   add-event:
     needs: worker-config
-    if: ${{ inputs.confirmation == 'ADD_CHECKOUT_ORDER_APPROVED_TO_PAYPAL_LIVE_WEBHOOK' }}
+    if: ${{ needs.worker-config.result == 'success' && inputs.confirmation == 'ADD_CHECKOUT_ORDER_APPROVED_TO_PAYPAL_LIVE_WEBHOOK' }}
     environment:
       name: jadeltechrd
     runs-on: ubuntu-24.04
@@ -271,6 +239,6 @@ jobs:
             echo
             echo '- Existing webhook URL and event subscriptions preserved.'
             echo '- CHECKOUT.ORDER.APPROVED is present.'
-            echo '- Active Worker capture/reconciliation guards verified explicitly false before update.'
+            echo '- Exact approved Worker baseline was verified fail-closed before update; no Worker settings changed.'
             echo '- No order created; no capture, refund, payout, or deployment performed.'
           } >> "$GITHUB_STEP_SUMMARY"
