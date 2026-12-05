@@ -96,3 +96,18 @@ for (const path of ['index.html', 'app.js', 'solicitar-proyecto.html', 'en/reque
     }
   });
 }
+
+for (const [path, count, heading, pending] of [
+  ['en/index.html', 1, 'The PayPal LIVE pilot', /Reconciliation of the first real payment is still pending\./],
+  ['en/request-project.html', 2, 'The PayPal LIVE pilot', /Reconciliation of the first real payment is still pending\./],
+  ['solicitar-proyecto.html', 2, 'El piloto de PayPal LIVE', /La conciliación del primer pago real sigue pendiente\./],
+]) {
+  test(`${path} discloses the pending first reconciliation in each pilot explanation`, () => {
+    const source = fs.readFileSync(path, 'utf8');
+    const explanations = [...source.matchAll(/<(p|span)>([^<]+)<\/\1>/g)]
+      .map(([, , copy]) => copy)
+      .filter(copy => copy.startsWith(heading));
+    assert.equal(explanations.length, count);
+    for (const copy of explanations) assert.match(copy, pending);
+  });
+}
