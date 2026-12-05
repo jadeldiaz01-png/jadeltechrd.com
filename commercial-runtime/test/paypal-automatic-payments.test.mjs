@@ -133,7 +133,7 @@ function orderLookupDb(row, { onBatch=()=>{} } = {}) {
 }
 
 function settlementDb(row) {
-  const state = { eventId:null, ledgerId:null, ledgerState:null, settlements:[], batches:[] };
+  const state = { eventId:null, ledgerId:null, ledgerState:null, settlements:[], batches:[], replayReceipts:[] };
   const db = {
     prepare(sql) {
       return { bind(...values) {
@@ -146,6 +146,11 @@ function settlementDb(row) {
               item.payment_order_id === values[0] || item.ledger_id === values[1]) };
           }
           return { results:[] };
+        },
+        async run() {
+          if (!sql.startsWith("INSERT INTO paypal_sandbox_replay_receipts")) throw new Error("unexpected test write");
+          state.replayReceipts.push(values);
+          return { success:true };
         },
         async first() {
           if (sql.includes("FROM payment_events WHERE provider_event_id")) {
@@ -297,14 +302,12 @@ test("automatic reconciliation leaves amount mismatches for human review", async
 });
 
 
-test("Sandbox logs a correlation hash only after a verified capture replay matches", async (t) => {
-  const log = t.mock.method(console, "info", () => {});
+test("enabled Sandbox persists a correlation receipt only after a verified, matched replay", async () => {
   const provider = providerFetch({ orderStatus:"COMPLETED" });
   const sha = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("EVENT-CAPTURE-1\n" + CAPTURE_ID))).toString("hex");
-  for (const mode of ["live", "sandbox"]) {
+  for (const [mode, enabled] of [["live", "true"], ["sandbox", "false"], ["sandbox", "true"]]) {
     const { db, state } = settlementDb(orderRow());
-    const env = baseEnv(db,{ PAYPAL_ENVIRONMENT:mode, PAYPAL_AUTOMATIC_RECONCILIATION_ENABLED:"true" });
-    log.mock.resetCalls();
+    const env = baseEnv(db,{ PAYPAL_ENVIRONMENT:mode, PAYPAL_AUTOMATIC_RECONCILIATION_ENABLED:"true", PAYPAL_SANDBOX_REPLAY_RECEIPTS:enabled });
     const event = completedCaptureEvent();
     const requestFor = (body) => {
       const request = webhookRequest(body);
@@ -313,11 +316,11 @@ test("Sandbox logs a correlation hash only after a verified capture replay match
     };
     const first = await handlePayPalWebhook(requestFor(event),env,{ fetchImpl:provider.fetchImpl });
     assert.equal(first.status,202);
-    assert.equal(log.mock.callCount(),0);
+    assert.equal(state.replayReceipts.length,0);
     const replay = await handlePayPalWebhook(requestFor(event),env,{ fetchImpl:provider.fetchImpl });
     assert.deepEqual(await replay.json(),{received:true,replayed:true,ledger_state:"MATCHED"});
     assert.equal(state.settlements.length,1);
-    assert.deepEqual(log.mock.calls.map(call => call.arguments),
-      mode==="sandbox" ? [[`paypal_webhook_replay_idempotent digest=${sha}`]] : []);
+    assert.deepEqual(state.replayReceipts.map(([digest])=>digest), mode==="sandbox" && enabled==="true" ? [sha] : []);
+    for (const [,receivedAt] of state.replayReceipts) assert.match(receivedAt,/Z$/);
   }
 });

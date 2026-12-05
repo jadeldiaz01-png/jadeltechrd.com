@@ -13,10 +13,18 @@ on:
           - capture_certify
           - auto_capture_certify
           - recover_certify
+      expected_sha:
+        description: Exact approved SHA, required for auto_capture_certify
+        required: false
+        type: string
       paypal_order_id:
         description: Required for capture/recovery phases; use the sandbox order id from prepare
         required: false
         type: string
+
+concurrency:
+  group: jadel-paypal-sandbox-e2e
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -41,6 +49,7 @@ jobs:
       project_id: ${{ steps.d1.outputs.project_id }}
     env:
       PHASE: ${{ inputs.phase }}
+      EXPECTED_SHA: ${{ inputs.expected_sha }}
       CLOUDFLARE_D1_API_TOKEN_RAW: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID_RAW: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
     steps:
@@ -48,6 +57,16 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+
+      - name: Require exact approval before automatic Sandbox certification
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$PHASE" = auto_capture_certify ]; then
+            [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+            test "$GITHUB_SHA" = "$EXPECTED_SHA"
+            test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          fi
 
       - name: Use Node 22
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -76,6 +95,8 @@ jobs:
       settlement_id: ${{ steps.provider.outputs.settlement_id }}
       capture_id: ${{ steps.provider.outputs.capture_id }}
       webhook_replay_status: ${{ steps.provider.outputs.webhook_replay_status }}
+      replay_digest: ${{ steps.provider.outputs.replay_digest }}
+      replay_started_at: ${{ steps.provider.outputs.replay_started_at }}
     env:
       PHASE: ${{ inputs.phase }}
       AUTOMATIC_MODE: ${{ inputs.phase == 'prepare_auto' || inputs.phase == 'auto_capture_certify' }}
@@ -122,6 +143,8 @@ jobs:
       CAPTURE_ID: ${{ needs.paypal-sandbox-phase.outputs.capture_id }}
       AUTOMATIC_MODE: ${{ inputs.phase == 'auto_capture_certify' }}
       WEBHOOK_REPLAY_STATUS: ${{ needs.paypal-sandbox-phase.outputs.webhook_replay_status }}
+      REPLAY_DIGEST: ${{ needs.paypal-sandbox-phase.outputs.replay_digest }}
+      REPLAY_STARTED_AT: ${{ needs.paypal-sandbox-phase.outputs.replay_started_at }}
       MISMATCH_NEGATIVE_TEST_STATUS: PASS
       CLOUDFLARE_D1_READONLY_API_TOKEN_RAW: ${{ secrets.CLOUDFLARE_D1_READONLY_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID_RAW: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}

@@ -41,9 +41,42 @@ test("already-completed automatic Sandbox orders are observed, never captured ag
 
 
 test("Sandbox rejects unrelated replays and records unavailable resend without a false pass", () => {
-  assert.ok(provider.includes("paypal_webhook_replay_idempotent digest=$replay_digest"));
+  assert.doesNotMatch(provider, /wrangler tail/);
+  assert.match(provider, /webhook_replay_status=REQUEST_ACCEPTED/);
+  assert.match(certifier, /FROM paypal_sandbox_replay_receipts WHERE replay_digest=\? AND received_at>=\?/);
+  assert.match(workflow, /test "\$GITHUB_SHA" = "\$EXPECTED_SHA"/);
   assert.ok(provider.includes("PAYPAL_SANDBOX_RESEND_HTTP="));
   assert.ok(provider.includes("PAYPAL_SANDBOX_RESEND_EVENT_LOOKUP_HTTP="));
-  assert.match(provider, /replay_count" = 1/);
+  assert.match(certifier, /PAYPAL_SANDBOX_REPLAY_RECEIPT=PASS/);
   assert.match(certifier, /PAYPAL_SANDBOX_EXACTLY_ONCE_COUNTS=PASS events=1 ledger=1 settlements=1/);
+});
+
+test("durable receipt schema is Sandbox-only and stores the most recent duplicate receipt", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(":memory:");
+  try {
+    const schema = read("commercial-runtime/sandbox-schema/paypal-replay-receipts.sql");
+    const worker = read("commercial-runtime/src/worker.mjs");
+    const sql = worker.match(/"(INSERT INTO paypal_sandbox_replay_receipts [^"]+)"/u)?.[1];
+    assert.ok(sql);
+    db.exec(schema);
+    db.exec(schema);
+    const write = db.prepare(sql);
+    const query = db.prepare("SELECT received_at FROM paypal_sandbox_replay_receipts WHERE replay_digest=? AND received_at>=?");
+    const digest = "a".repeat(64);
+    const old = "2026-12-05T13:11:00.000Z";
+    const barrier = "2026-12-05T13:12:00.000Z";
+    const receipt = "2026-12-05T13:13:00.000Z";
+    write.run(digest, old);
+    assert.equal(query.get(digest, barrier), undefined);
+    write.run(digest, receipt);
+    write.run(digest, old);
+    assert.equal(query.get(digest, barrier)?.received_at, receipt);
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM paypal_sandbox_replay_receipts").get().n, 1);
+    assert.equal(query.get("b".repeat(64), barrier), undefined);
+    assert.throws(() => write.run("raw-id",receipt));
+    const provision = read("scripts/paypal-sandbox-d1.sh");
+    assert.match(provision,/d1 execute "\$SANDBOX_D1_NAME"[^\n]*sandbox-schema\/paypal-replay-receipts\.sql/);
+    assert.doesNotMatch(read(".github/workflows/deploy-commercial-runtime.yml"),/sandbox-schema\/paypal-replay-receipts/);
+  } finally { db.close(); }
 });

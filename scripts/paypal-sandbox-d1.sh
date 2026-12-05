@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+test "$SANDBOX_D1_NAME" = jadel-commercial-paypal-sandbox || { echo 'PAYPAL_SANDBOX_DATABASE_TARGET=FAIL' >&2; exit 2; }
 
 token=$(printf '%s' "$CLOUDFLARE_D1_API_TOKEN_RAW" | tr -d '\r\n' | sed -E 's/^[[:space:]]*Bearer[[:space:]]+//I; s/^[[:space:]]+//; s/[[:space:]]+$//')
 account_id=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID_RAW" | tr -d '\r\n[:space:]')
@@ -58,6 +59,9 @@ npm install --no-save --ignore-scripts "wrangler@$WRANGLER_VERSION"
 actual=$(npx wrangler --version | tr -d '\r\n[:space:]')
 test "$actual" = "$WRANGLER_VERSION"
 npx wrangler d1 migrations apply "$SANDBOX_D1_NAME" --remote --config wrangler.paypal-sandbox-d1.jsonc
+if [ "$PHASE" = auto_capture_certify ]; then
+  npx wrangler d1 execute "$SANDBOX_D1_NAME" --remote --config wrangler.paypal-sandbox-d1.jsonc --file sandbox-schema/paypal-replay-receipts.sql
+fi
 popd >/dev/null
 echo 'PAYPAL_SANDBOX_D1_MIGRATIONS=PASS'
 

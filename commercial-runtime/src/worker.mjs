@@ -852,9 +852,11 @@ export async function handlePayPalWebhook(request, env, deps = {}) {
           paypalAutomaticReconciliationEnabled(env) && existing.ledger_id) {
         try {
           const matched = await reconcileVerifiedPayPalCapture(event,facts,existing.ledger_id,env,deps.fetchImpl);
-          if (matched && paypalEnvironment(env) === "sandbox") {
+          if (matched && paypalEnvironment(env) === "sandbox" && envFlagTrue(env,"PAYPAL_SANDBOX_REPLAY_RECEIPTS")) {
             const digest = await sha256Hex(`${facts.providerEventId}\n${facts.resourceId}`);
-            console.info(`paypal_webhook_replay_idempotent digest=${digest}`);
+            await env.DB.prepare(
+              "INSERT INTO paypal_sandbox_replay_receipts (replay_digest,received_at) VALUES (?,?) ON CONFLICT(replay_digest) DO UPDATE SET received_at=MAX(received_at,excluded.received_at)"
+            ).bind(digest,now).run();
           }
           return json({received:true,replayed:true,ledger_state:matched ? "MATCHED" : "REQUIRES_HUMAN"},200);
         } catch (retryError) {
