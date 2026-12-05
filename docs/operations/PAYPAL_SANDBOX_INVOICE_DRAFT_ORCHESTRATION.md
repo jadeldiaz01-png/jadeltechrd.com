@@ -39,3 +39,49 @@ python3 -m unittest discover -s tests -p test_paypal_sandbox_invoice_orchestrati
 ```
 
 The normal workflow runtime uses only Python's standard library and an immutable-pinned checkout action; it never runs Wrangler or provisions/injects a binding.
+
+### Optional account-isolated workers.dev transport (unarmed by default)
+
+Use only for the synthetic draft rail. The separate Sandbox account has no
+active DNS zone; do not move or delegate the production zone, turn on a paid
+plan, reuse checkout, or create a public PayPal endpoint. The existing custom
+domain inventory remains unchanged. Choosing the alternative is an explicit
+operator decision, not automatic fallback. This patch changes no Cloudflare,
+GitHub Environment, DNS, D1, Worker, Access, or PayPal state.
+
+- In the protected Environment's inventory, set `transport` exactly to
+  `sandbox_workers_dev` and omit `domain_id`. Set `hostname` to exactly
+  `<worker>.<sandbox-account-subdomain>.workers.dev`. The Worker name still
+  must use the dedicated invoice Sandbox prefix; no wildcard, preview,
+  alternate host, path, custom port, or production suffix is accepted.
+- Independently record the verified **Sandbox** account using protected
+  `INVOICE_SANDBOX_WORKERS_DEV_ACCOUNT_ID` and
+  `INVOICE_SANDBOX_WORKERS_DEV_ACCOUNT_SUFFIX`. Use only read-token
+  permissions for that account. GitHub additionally requires
+  `INVOICE_SANDBOX_WORKERS_DEV_ARMED=true`; the exact deployed version must
+  declare plain-text `STAGE_WORKERS_DEV_ARMED=true`. Neither flag grants
+  authorization or replaces exact SHA review, D1 identity, one-shot claim,
+  dedicated provider credentials, or existing attestation.
+- Read-only preflight requires both the documented account subdomain API to
+  return the pinned suffix and the documented script subdomain API to return
+  `enabled=true` and `previews_enabled=false`. The possibly reachable
+  alternate Worker routes cannot act: the Worker rejects every non-exact
+  host before authentication or D1 access. Do not add alternate routes.
+- Set up Zero Trust in the Sandbox account before enabling Worker Access.
+  Require a hostname-scoped Access app with one exact public destination
+  (public destination type does **not** mean unauthenticated access), one
+  service-token-only policy, and no bypass, wildcard, path-only rule, second
+  destination, or shared token. Verify account-level and overlapping Access
+  policy do not permit unauthenticated access before arming, using approved
+  metadata/harmless negative access evidence separately from any draft POST.
+  An API that omits expected metadata or returns a different form blocks;
+  review it independently rather than weakening the comparison.
+- Local tests do not prove live API response shape, account ownership,
+  deployed Access enforcement, or any PayPal receipt. This route remains
+  unarmed until infrastructure evidence and separately authorized invocation
+  for the exact reviewed SHA. Never send, pay, capture or promote to LIVE.
+
+Sources: [Account subdomain](https://developers.cloudflare.com/api/resources/workers/subresources/subdomains/methods/get/),
+[Worker script subdomain](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/subdomain/methods/get/),
+[Access application metadata](https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/applications/methods/get/),
+and [Access for Workers](https://developers.cloudflare.com/workers/configuration/cloudflare-access/).
