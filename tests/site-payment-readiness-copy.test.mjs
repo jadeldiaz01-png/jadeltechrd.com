@@ -23,7 +23,7 @@ for (const [name, source] of surfaces) {
     assert.match(payments, /PayPal LIVE webhook|webhook (?:PayPal )?LIVE configurado/i);
     assert.match(payments, /primera conciliación positiva|primera captura real/i);
     assert.doesNotMatch(source, /US\$14,800/);
-    assert.match(payments, /checkout PayPal LIVE no está habilitado/i);
+    assert.match(payments, /piloto de PayPal LIVE admite un pago único en USD de hasta US\$250 por cotización aprobada/i);
     assert.equal([...hero.matchAll(/class="console-state"/g)].length, 1);
     assert.match(payments, /no se marca PAID sin coincidencia exacta|solo se marca PAID después de validar/i);
     assert.doesNotMatch(source, /webhook firmado y ledger de pagos pendientes de validación|webhook and ledger reconciliation not yet verified/i);
@@ -81,10 +81,33 @@ test("monthly public prices require explicit PayPal subscription approval", () =
   assert.match(app, /suscripciones PayPal no están habilitadas/i);
 });
 
-for (const path of ['solicitar-proyecto.html', 'en/request-project.html', 'en/index.html']) {
-  test(`${path} does not offer an active checkout or the obsolete ceiling`, () => {
+const pilotEs = /piloto de PayPal LIVE admite un pago único en USD de hasta US\$250 por cotización aprobada\. No hay suscripciones automáticas/i;
+const pilotEn = /PayPal LIVE pilot supports a one-time USD payment of up to US\$250 per approved quote\. Automatic subscriptions are not available/i;
+
+for (const path of ['index.html', 'app.js', 'solicitar-proyecto.html', 'en/request-project.html', 'en/index.html']) {
+  test(`${path} describes only the bounded quote-based pilot without implying a charge or certification`, () => {
     const source = fs.readFileSync(path, 'utf8');
-    assert.doesNotMatch(source, /14,800/);
-    assert.match(source, /checkout PayPal LIVE no está habilitado|PayPal LIVE checkout is not enabled/i);
+    assert.match(source, path.startsWith('en/') ? pilotEn : pilotEs);
+    assert.doesNotMatch(source, /14,800|checkout PayPal LIVE no está habilitado|PayPal LIVE checkout is not enabled|captura LIVE deshabilitada|cobro LIVE pendiente/i);
+    assert.doesNotMatch(source, /paypal\.me\/|paypal\.com\/(?:checkoutnow|ncp\/payment\/)/i);
+    assert.doesNotMatch(source, /conciliación LIVE certificada|LIVE payment reconciliation is certified/i);
+    if (path.includes('request-project.html') || path.includes('solicitar-proyecto.html')) {
+      assert.match(source, /no crea una orden ni genera un cobro|does not create an order or charge you/i);
+    }
+  });
+}
+
+for (const [path, count, heading, pending] of [
+  ['en/index.html', 1, 'The PayPal LIVE pilot', /Reconciliation of the first real payment is still pending\./],
+  ['en/request-project.html', 2, 'The PayPal LIVE pilot', /Reconciliation of the first real payment is still pending\./],
+  ['solicitar-proyecto.html', 2, 'El piloto de PayPal LIVE', /La conciliación del primer pago real sigue pendiente\./],
+]) {
+  test(`${path} discloses the pending first reconciliation in each pilot explanation`, () => {
+    const source = fs.readFileSync(path, 'utf8');
+    const explanations = [...source.matchAll(/<(p|span)>([^<]+)<\/\1>/g)]
+      .map(([, , copy]) => copy)
+      .filter(copy => copy.startsWith(heading));
+    assert.equal(explanations.length, count);
+    for (const copy of explanations) assert.match(copy, pending);
   });
 }

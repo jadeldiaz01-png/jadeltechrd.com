@@ -159,3 +159,46 @@ test("readback reconstructs pinned GET and verifies identity, fixture, status an
     assert.equal((await setup(()=>Response.json(x)).readDraft({...f,invoice_id:ID})).code,"DRAFT_READBACK_NOT_MATCHED");
   }
 });
+
+test("creation and readback stay bound to one approved command snapshot during async verification",async()=>{
+  const f=await fixture();
+  const original=structuredClone(f);
+  const calls=[];
+  const api=setup((url,init)=>{
+    calls.push([url,init.method]);
+    if(init.method==="POST"){
+      const body=JSON.parse(init.body);
+      assert.equal(body.items[0].unit_amount.value,"900.00");
+      assert.equal(init.headers["PayPal-Request-Id"],original.reservation.reservation_id);
+      return Response.json({href:BASE+"/"+ID},{status:201});
+    }
+    return Response.json(rawDraft(original));
+  });
+  const creating=api.createDraft(f);
+  f.reservation.reservation_id=uuid(9);
+  f.quote.lines[0].unit_amount_minor=90001;
+  assert.equal((await creating).status,"DRAFT_CREATED_REQUIRES_READBACK");
+  const readCommand={...structuredClone(original),invoice_id:ID};
+  const reading=api.readDraft(readCommand);
+  readCommand.quote.lines[0].unit_amount_minor=90002;
+  readCommand.reservation.quote_digest="b".repeat(64);
+  readCommand.invoice_id=WRONG;
+  assert.equal((await reading).status,"SANDBOX_DRAFT_VERIFIED");
+  assert.deepEqual(calls,[[BASE,"POST"],[BASE+"/"+ID,"GET"]]);
+});
+
+test("readback rejects conflicting provider identity wherever the response supplies it",async()=>{
+  const f=await fixture();
+  const body=rawDraft(f);
+  for(const [value,headers] of [
+    [{...body,href:BASE+"/"+WRONG},{}],
+    [{...body,links:[{rel:"self",href:BASE+"/"+WRONG}]},{}],
+    [body,{Location:BASE+"/"+WRONG}],
+    [{...body,href:"https://api-m.paypal.com/v2/invoicing/invoices/"+ID},{}]
+  ]) {
+    const api=setup(()=>Response.json(value,{headers}));
+    assert.equal((await api.readDraft({...f,invoice_id:ID})).code,"DRAFT_READBACK_NOT_MATCHED");
+  }
+  const api=setup(()=>Response.json({...body,href:BASE+"/"+ID,links:[{rel:"self",href:BASE+"/"+ID}]},{headers:{Location:"/v2/invoicing/invoices/"+ID}}));
+  assert.equal((await api.readDraft({...f,invoice_id:ID})).status,"SANDBOX_DRAFT_VERIFIED");
+});

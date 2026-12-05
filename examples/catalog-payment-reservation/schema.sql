@@ -61,6 +61,17 @@ WHEN EXISTS (SELECT 1 FROM instrument_reservations r
   WHERE r.quote_id = OLD.quote_id AND r.quote_version = OLD.version)
 BEGIN SELECT RAISE(ABORT, 'QUOTE_VERSION_HELD'); END;
 
+-- A same-key replacement is a new insert and an implicit delete, not an update.
+CREATE TRIGGER prevent_held_quote_insert BEFORE INSERT ON prototype_quotes
+WHEN EXISTS (SELECT 1 FROM instrument_reservations r
+  WHERE r.quote_version = NEW.version AND (r.quote_id = NEW.quote_id OR r.project_id = NEW.project_id))
+BEGIN SELECT RAISE(ABORT, 'QUOTE_VERSION_HELD'); END;
+
+CREATE TRIGGER prevent_held_quote_delete BEFORE DELETE ON prototype_quotes
+WHEN EXISTS (SELECT 1 FROM instrument_reservations r
+  WHERE r.quote_id = OLD.quote_id AND r.quote_version = OLD.version)
+BEGIN SELECT RAISE(ABORT, 'QUOTE_VERSION_HELD'); END;
+
 CREATE TRIGGER prevent_held_item_insert BEFORE INSERT ON prototype_quote_items
 WHEN EXISTS (SELECT 1 FROM instrument_reservations r
   WHERE r.quote_id = NEW.quote_id AND r.quote_version = NEW.quote_version)

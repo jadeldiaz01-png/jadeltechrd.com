@@ -1,6 +1,6 @@
 # Integration rehearsal: shared reservation → Sandbox invoice DRAFT (local only)
 
-This directory combines the unchanged SQLite reservation schema and tests from [#270](https://github.com/jadeldiaz01-png/jadeltechrd.com/pull/270) with the gated adapter from [#271](https://github.com/jadeldiaz01-png/jadeltechrd.com/pull/271). The PR contains no production or D1 remote writes. No app, Worker, workflow, secret, real payer, real endpoint, network implementation or provider resource is used. The only provider implementation accepted by this harness is a branded in-memory responder; the Sandbox URL is inspected as data. The token is a fixed non-credential test string. No send, financial transaction, external contact or paid match is possible through this harness.
+This directory combines the SQLite reservation schema and tests originally from [#270](https://github.com/jadeldiaz01-png/jadeltechrd.com/pull/270) with the gated adapter from [#271](https://github.com/jadeldiaz01-png/jadeltechrd.com/pull/271). The integrated branch carries follow-up fixes for findings on both parent drafts; do not merge the uncorrected parent drafts first. The PR contains no production or D1 remote writes. No app, Worker, workflow, secret, real payer, real endpoint, network implementation or provider resource is used. The only provider implementation accepted by this harness is a branded in-memory responder; the Sandbox URL is inspected as data. The token is a fixed non-credential test string. No send, financial transaction, external contact or paid match is possible through this harness.
 
 ## How the rehearsal works
 
@@ -19,9 +19,14 @@ node --test examples/catalog-payment-reservation/integration/harness.test.mjs ex
 python3 -m unittest discover -s examples/catalog-payment-reservation -p 'test_*.py' -v
 ```
 
+## Parent review findings corrected in this branch only
+
+- #270: hold immutability protects an accepted quote against direct deletion and replacement via insert as well as update. The existing `QUOTE_VERSION_HELD` behavior is checked on the local SQLite schema. Parent #270 is unchanged.
+- #271: snapshot the full validated input shape before asynchronous checks so a caller mutation cannot change what is claimed or compared after hashing. Both create and read use their private snapshots. Readback also applies the same identity consistency gate as create to `id`, `href`, self links and `Location`; disagreement is a hold. Parent #271 is unchanged.
+
 ## Independent D1 emulation evidence
 
-A separate local experiment used the unchanged #270 schema at `b730fcc9aa087d9f627a3811686246bd64383666` in Miniflare 5.20260828.0-alpha / workerd 1.20260828.1 bundled by Wrangler 4.127.1. Worker-style `DB.batch()` demonstrated one winner across checkout/invoice, rejection of wrong terms and a shared transaction ID across quotes, exact allocation, and rollback of a late seal failure without releasing the hold. It did not run this harness, its quote-digest extension or a PayPal adapter inside D1. This is separate local emulation evidence, not an integrated D1 or remote Sandbox result.
+A separate local experiment used the unchanged #270 schema at `b730fcc9aa087d9f627a3811686246bd64383666` in Miniflare 5.20260828.0-alpha / workerd 1.20260828.1 bundled by Wrangler 4.127.1. Worker-style `DB.batch()` demonstrated one winner across checkout/invoice, rejection of wrong terms and a shared transaction ID across quotes, exact allocation, and rollback of a late seal failure without releasing the hold. It did not run this harness, its quote-digest extension or a PayPal adapter inside D1. This is separate local emulation evidence for the original #270 SHA, not the patched schema, integrated D1 or remote Sandbox. Re-run D1 emulation against the exact patched SHA before counting the new database guards as D1 evidence.
 
 ## Not established
 

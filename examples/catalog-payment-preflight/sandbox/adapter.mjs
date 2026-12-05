@@ -134,6 +134,16 @@ function providerDraftMatches(body,id,p) {
   return true;
 }
 
+function snapshotCommand(cmd, fields) {
+  // Copy before the first await. The approval, claim and provider payload must
+  // all refer to one value snapshot, never to mutable caller-owned objects.
+  if (!exact(cmd,fields)) return null;
+  try {
+    const snapshot=structuredClone(cmd);
+    return exact(snapshot,fields) ? snapshot : null;
+  } catch {return null;}
+}
+
 // No global fetch, env credentials, provider discovery, send endpoint, or auto-activation.
 export function createSandboxInvoiceAdapter({enabled = false, approvedSha, fetchImpl, getSandboxAccessToken, claimDraftAttempt, now} = {}) {
   const ready=enabled===true && matches(SHA,approvedSha) && typeof fetchImpl === "function" &&
@@ -155,8 +165,9 @@ export function createSandboxInvoiceAdapter({enabled = false, approvedSha, fetch
   return Object.freeze({
     async createDraft(command) {
       if (!ready) return deny("SANDBOX_DISABLED");
-      if (!exact(command,["quote","reservation"])) return deny("INVALID_COMMAND");
-      const {quote,reservation}=command;
+      const input=snapshotCommand(command,["quote","reservation"]);
+      if (!input) return deny("INVALID_COMMAND");
+      const {quote,reservation}=input;
       let projection;
       try {projection=await eligible(quote,reservation,approvedSha,now());} catch {/* fail closed */}
       if (!projection) return deny("QUOTE_OR_RESERVATION_INVALID");
@@ -176,14 +187,17 @@ export function createSandboxInvoiceAdapter({enabled = false, approvedSha, fetch
     },
     async readDraft(command) {
       if (!ready) return deny("SANDBOX_DISABLED");
-      if (!exact(command,["quote","reservation","invoice_id"]) || !matches(ID,command.invoice_id)) return deny("INVALID_COMMAND");
-      const {quote,reservation,invoice_id:id}=command;
+      const input=snapshotCommand(command,["quote","reservation","invoice_id"]);
+      if (!input || !matches(ID,input.invoice_id)) return deny("INVALID_COMMAND");
+      const {quote,reservation,invoice_id:id}=input;
       let projection;
       try {projection=await eligible(quote,reservation,approvedSha,now());} catch {/* fail closed */}
       if (!projection) return deny("QUOTE_OR_RESERVATION_INVALID");
       try {
         const r=await request(INVOICES+"/"+id,"GET");
-        if (r.status !== 200 || !providerDraftMatches(await limitedBody(r),id,projection)) return deny("DRAFT_READBACK_NOT_MATCHED");
+        if (r.status !== 200) return deny("DRAFT_READBACK_NOT_MATCHED");
+        const body=await limitedBody(r);
+        if (draftId(r.headers,body)!==id || !providerDraftMatches(body,id,projection)) return deny("DRAFT_READBACK_NOT_MATCHED");
         return {status:"SANDBOX_DRAFT_VERIFIED",environment:"sandbox",invoice_id:id,
           quote_id:projection.reference,currency:"USD",upfront_minor:projection.total,line_count:projection.lines.length,paid:false};
       } catch {return deny("DRAFT_READBACK_NOT_MATCHED");}

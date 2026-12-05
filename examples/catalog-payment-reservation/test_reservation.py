@@ -169,6 +169,8 @@ class ReservationTests(unittest.TestCase):
             reserve(conn, A)
             for stmt in (
                 "UPDATE prototype_quotes SET status='DRAFT' WHERE quote_id='fixture-quote-a'",
+                "DELETE FROM prototype_quotes WHERE quote_id='fixture-quote-a'",
+                "INSERT OR REPLACE INTO prototype_quotes SELECT * FROM prototype_quotes WHERE quote_id='fixture-quote-a'",
                 "INSERT INTO prototype_quote_items VALUES('fixture-extra','fixture-quote-a',1,1,'USD')",
                 "DELETE FROM prototype_quote_items WHERE quote_id='fixture-quote-a'",
                 "DELETE FROM instrument_reservations",
@@ -177,3 +179,6 @@ class ReservationTests(unittest.TestCase):
                 with self.subTest(sql=stmt):
                     with self.assertRaises(sqlite3.IntegrityError):
                         conn.execute(stmt)
+            self.assertEqual(conn.execute(
+                "SELECT status FROM prototype_quotes WHERE quote_id=? AND version=?", A.quote()
+            ).fetchone(), ("ACCEPTED",))
