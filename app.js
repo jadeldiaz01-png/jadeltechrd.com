@@ -420,7 +420,7 @@
           <div>
             <div class="eyebrow">Pagos</div>
             <h2>Pago PayPal vinculado a una cotización aprobada.</h2>
-            <p>Primero envía tu solicitud para confirmar alcance, precio y entregables. El checkout PayPal LIVE no está habilitado. Puedes solicitar una cotización. No envíes dinero sin recibir instrucciones de pago para tu cotización. Solo se marca PAID después de validar la firma del evento y conciliar orden, cotización, importe y moneda.</p>
+            <p>Primero envía tu solicitud para confirmar alcance, precio y entregables. El checkout PayPal LIVE no está habilitado. Puedes solicitar una cotización. No envíes dinero hasta recibir el checkout PayPal vinculado a tu cotización aprobada. Solo se marca PAID después de validar la firma del evento y conciliar orden, cotización, importe y moneda.</p>
           </div>
           <div class="payment-actions">
             <a class="button primary full" href="/solicitar-proyecto.html">Solicitar cotización</a>
