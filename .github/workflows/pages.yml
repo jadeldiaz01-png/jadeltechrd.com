@@ -66,6 +66,9 @@ jobs:
       - name: Configure Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d
 
+      - name: Verify bilingual service guide routing
+        run: node --test tests/service-guide.test.mjs
+
       - name: Stage immutable frontend asset
         shell: bash
         run: |
@@ -80,6 +83,8 @@ jobs:
             ads.txt
             google9c34371b77d7fca7.html
             styles.css
+            service-guide.css
+            orientador-servicios.html
             project-request.css
             project-request.js
             solicitar-proyecto.html
@@ -107,6 +112,7 @@ jobs:
             matriz-oportunidades.css
             matriz-oportunidades.json
             en/index.html
+            en/service-guide.html
             en/lead-follow-up-demo.html
             en/request-project.html
             en/privacy.html
