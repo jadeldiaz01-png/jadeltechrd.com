@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const catalog = JSON.parse(read('agent-services.json')).services;
@@ -24,8 +25,7 @@ for (const [language, path, home, alternate] of guides) {
       assert.match(href, /^\/(?!\/)/u);
       const target = new URL(href, 'https://jadeltechrd.com');
       const blueprint = id === 'architecture';
-      const englishBlueprint = language === 'en' && blueprint;
-      assert.equal(target.pathname, englishBlueprint ? '/en/request-project.html' : '/solicitar-proyecto.html');
+      assert.equal(target.pathname, language === 'en' ? '/en/request-project.html' : '/solicitar-proyecto.html');
       assert.equal(target.searchParams.get('services'), id);
       assert.equal(target.hash, '');
       assert.deepEqual([...target.searchParams.keys()].sort(), blueprint ? ['offer_id','service_id','services'] : ['services']);
@@ -33,10 +33,7 @@ for (const [language, path, home, alternate] of guides) {
         assert.equal(target.searchParams.get('offer_id'), 'automation_blueprint');
         assert.equal(target.searchParams.get('service_id'), id);
       }
-      if (language === 'en' && !blueprint) {
-        assert.match(content, /hreflang="es"/u);
-        assert.match(content, /Spanish form/u);
-      }
+      if (language === 'en') assert.doesNotMatch(content, /Spanish form|hreflang="es"/u);
       assert.ok(existsSync(new URL(`..${target.pathname}`, import.meta.url)), id);
       assert.match(read(target.pathname.slice(1)), new RegExp(`name="service_ids" value="${id}"`, 'u'));
     }
@@ -52,10 +49,76 @@ for (const [language, path, home, alternate] of guides) {
     assert.match(html, /<main id="main"/u);
     assert.match(html, /<section aria-labelledby="guide-question">/u);
     assert.match(html, /aria-labelledby="guide-fallback"/u);
-    assert.match(html, /href="\/solicitar-proyecto\.html"/u);
+    const generalForm = language === 'en' ? '/en/request-project.html' : '/solicitar-proyecto.html';
+    assert.equal([...html.matchAll(new RegExp('href="' + generalForm + '"', 'gu'))].length, 1);
+    assert.ok(read('sitemap.xml').includes(`<loc>https://jadeltechrd.com/${path}</loc>`));
     assert.ok(html.includes(`href="${alternate}" lang="${language === 'en' ? 'es' : 'en'}"`));
     assert.match(html, /script-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'/u);
     assert.doesNotMatch(html, /<(?:script|form|input|iframe)\b|\son[a-z]+\s*=|javascript:|paypal\.com/iu);
     assert.ok(read('.github/workflows/pages.yml').includes(`            ${path}\n`));
   });
 }
+
+test('English intake lists the exact catalog without selecting a default or enabling unverified submission', () => {
+  const html = read('en/request-project.html');
+  const boxes = [...html.matchAll(/<input type="checkbox" name="service_ids" value="([^"]+)"([^>]*)>/gu)];
+  assert.deepEqual(boxes.map(([, id]) => id).sort(), [...catalogById.keys()].sort());
+  assert.equal(boxes.filter(([, , attributes]) => /\bchecked\b/u.test(attributes)).length, 0);
+  assert.match(html, /<fieldset class="service-selector" aria-describedby="service-selection-help">/u);
+  assert.match(html, /Choose 1 to 8 services/u);
+  assert.match(html, /<noscript>[\s\S]*JavaScript is required[\s\S]*<\/noscript>/u);
+  assert.match(html, /id="submit-project" type="submit" disabled/u);
+  assert.match(html, /form-action 'none'/u);
+});
+
+test('English guide routes preselect only their service in the real intake script, without submitting', () => {
+  const intake = read('en/request-project.html');
+  const guide = read('en/service-guide.html').replaceAll('&amp;', '&');
+  const script = read('project-request.js');
+  const routes = [...guide.matchAll(/href="(\/en\/request-project\.html\?[^"]+)"/gu)].map(([, path]) => path);
+  assert.equal(routes.length, catalog.length);
+
+  const cases = [
+    ...routes.map((path) => [path, new URL(path, 'https://jadeltechrd.com').searchParams.get('services')]),
+    ['/en/request-project.html', null],
+    ['/en/request-project.html?services=unknown', null],
+  ];
+  for (const [path, expected] of cases) {
+    const location = new URL(path, 'https://jadeltechrd.com');
+    const boxes = [...intake.matchAll(/<input type="checkbox" name="service_ids" value="([^"]+)"([^>]*)>/gu)]
+      .map(([, value, attributes]) => ({ value, checked: /\bchecked\b/u.test(attributes) }));
+    const submit = { disabled: true };
+    const form = {
+      querySelector: (selector) => boxes.find((box) => selector === `input[name="service_ids"][value="${box.value}"]`),
+      querySelectorAll: (selector) => selector === 'input[name="service_ids"]:checked' ? boxes.filter((box) => box.checked) : boxes,
+      addEventListener() {},
+    };
+    const elements = new Map([
+      ['project-request-form', form],
+      ['submit-project', submit],
+      ['request-status', { dataset: {} }],
+      ['turnstile-status', {}],
+      ['privacy-consent', { checked: false }],
+    ]);
+    const calls = [];
+    runInNewContext(script, {
+      URLSearchParams,
+      crypto: { randomUUID: () => 'local-test-uuid' },
+      CSS: { escape: (value) => value },
+      window: { location },
+      document: {
+        documentElement: { lang: 'en-US' },
+        getElementById: (id) => elements.get(id) || null,
+        querySelector: () => null,
+      },
+      fetch: (url, options) => {
+        calls.push([url, options?.method ?? 'GET']);
+        // Stop before handling configuration; this test never accesses a network.
+        return new Promise(() => {});
+      },
+    });
+    assert.deepEqual(boxes.filter((box) => box.checked).map((box) => box.value), expected ? [expected] : [], path);
+    assert.equal(submit.disabled, true, path);
+    assert.deepEqual(calls, [['https://intake.jadeltechrd.com/api/v1/public-config', 'GET']], path);
+  }
+});
