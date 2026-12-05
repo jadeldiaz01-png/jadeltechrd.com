@@ -27,7 +27,7 @@ def verify(sha, main, env, branches):
     policies = branches.get("branch_policies")
     return (
         main.get("protected") is True and main.get("commit", {}).get("sha") == sha
-        and env.get("name") == NAME and env.get("can_admins_bypass") is not True
+        and env.get("name") == NAME and env.get("can_admins_bypass") is False
         and required[0].get("prevent_self_review") is True
         and isinstance(reviewers, list) and len(reviewers) == 1
         and reviewers[0].get("type") == "User" and reviewers[0].get("reviewer", {}).get("id") == OWNER

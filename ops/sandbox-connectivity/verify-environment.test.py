@@ -29,6 +29,12 @@ class PolicyTests(unittest.TestCase):
         for changes in [{"name": "production"}, {"protection_rules": []}, {"can_admins_bypass": True}]:
             self.assertFalse(impl["verify"](SHA, MAIN, {**ENV, **changes}, BRANCHES))
 
+    def test_admin_bypass_evidence_is_mandatory(self):
+        for value in (None, "false", 0):
+            self.assertFalse(impl["verify"](SHA, MAIN, {**ENV, "can_admins_bypass": value}, BRANCHES))
+        no_evidence = {key: value for key, value in ENV.items() if key != "can_admins_bypass"}
+        self.assertFalse(impl["verify"](SHA, MAIN, no_evidence, BRANCHES))
+
     def test_self_review_or_reviewer_swap(self):
         for key, value in [("prevent_self_review", False), ("reviewers", [{"type": "User", "reviewer": {"id": 2}}])]:
             env = copy.deepcopy(ENV)
