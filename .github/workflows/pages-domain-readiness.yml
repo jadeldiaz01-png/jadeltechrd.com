@@ -8,140 +8,30 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/pages-domain-readiness.yml'
+      - 'scripts/audit_active_pages.py'
       - 'docs/operations/GITHUB_PAGES_DOMAIN_VERIFICATION_2026.md'
-      - 'docs/PRODUCTION_INFRASTRUCTURE_MANIFEST_20260831.md'
+  pull_request:
+    paths:
+      - '.github/workflows/pages-domain-readiness.yml'
+      - 'scripts/audit_active_pages.py'
 
 permissions:
   contents: read
+  pages: read
+  deployments: read
 
 jobs:
   audit:
+    if: github.repository == 'jadeldiaz01-png/jadeltechrd.com' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    env:
-      DOMAIN: jadeltechrd.com
-      ROOT_REPOSITORY: jadeldiaz01-png/jadeldiaz01-png.github.io
-      GITHUB_PAGES_CHALLENGE: _github-pages-challenge-jadeldiaz01-png.jadeltechrd.com
-      PAGES_AUDIT_TOKEN: ${{ secrets.PAGES_AUDIT_TOKEN }}
     steps:
-      - name: Audit public GitHub Pages API state
-        shell: bash
-        run: |
-          set -euo pipefail
-          tmp=$(mktemp)
-          auth_header=()
-          if [ -n "${PAGES_AUDIT_TOKEN:-}" ]; then
-            auth_header=(-H "Authorization: Bearer ${PAGES_AUDIT_TOKEN}")
-          fi
-          code=$(curl --silent --show-error --location \
-            --output "$tmp" --write-out '%{http_code}' \
-            "${auth_header[@]}" \
-            -H 'Accept: application/vnd.github+json' \
-            -H 'X-GitHub-Api-Version: 2026-03-10' \
-            "https://api.github.com/repos/${ROOT_REPOSITORY}/pages" || true)
-          echo "PAGES_API_HTTP=${code}"
-          if [ "$code" != 200 ]; then
-            echo "ROOT_PAGES_API=ACTION_REQUIRED status=${code} secret=PAGES_AUDIT_TOKEN scope=pages:read" >&2
-            echo 'ROOT_PAGES_API_READY=false' >> "$GITHUB_ENV"
-            exit 0
-          fi
-          jq '{status,cname,html_url,build_type,source,https_enforced,protected_domain_state,https_certificate}' "$tmp"
-          if [ "$(jq -r '.status' "$tmp")" = built ] && [ "$(jq -r '.build_type' "$tmp")" = workflow ]; then
-            echo 'ROOT_PAGES_WORKFLOW_BUILD=PASS'
-            echo 'ROOT_PAGES_API_READY=true' >> "$GITHUB_ENV"
-          else
-            echo 'ROOT_PAGES_WORKFLOW_BUILD=FAIL' >&2
-            echo 'ROOT_PAGES_API_READY=false' >> "$GITHUB_ENV"
-          fi
+      - name: Check out audit code without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
 
-          cname=$(jq -r '.cname // empty' "$tmp")
-          if [ -z "$cname" ]; then
-            echo 'ROOT_PAGES_REPOSITORY_CNAME=INFO_EMPTY_ACTIONS_WORKFLOW'
-          elif [ "$cname" = "$DOMAIN" ]; then
-            echo 'ROOT_PAGES_REPOSITORY_CNAME=PASS'
-          else
-            echo "ROOT_PAGES_REPOSITORY_CNAME=FAIL value=${cname}" >&2
-            echo 'ROOT_PAGES_API_READY=false' >> "$GITHUB_ENV"
-          fi
-
-          protected_state=$(jq -r '.protected_domain_state // empty' "$tmp")
-          if [ "$protected_state" = verified ]; then
-            echo 'GITHUB_PAGES_PROTECTED_DOMAIN=PASS'
-            echo 'GITHUB_PAGES_PROTECTED_DOMAIN_READY=true' >> "$GITHUB_ENV"
-          elif [ -z "$cname" ]; then
-            echo 'GITHUB_PAGES_PROTECTED_DOMAIN=INFO_EMPTY_ACTIONS_WORKFLOW_CNAME_TXT_IS_AUTHORITATIVE'
-            echo 'GITHUB_PAGES_PROTECTED_DOMAIN_READY=deferred' >> "$GITHUB_ENV"
-          else
-            echo "GITHUB_PAGES_PROTECTED_DOMAIN=ACTION_REQUIRED state=${protected_state:-none}"
-            echo 'GITHUB_PAGES_PROTECTED_DOMAIN_READY=false' >> "$GITHUB_ENV"
-          fi
-
-          if [ "$(jq -r '.https_enforced // false' "$tmp")" = true ]; then
-            echo 'GITHUB_PAGES_HTTPS_ENFORCED=PASS'
-          else
-            echo 'GITHUB_PAGES_HTTPS_ENFORCED=INFO_FALSE_CLOUDFLARE_EDGE_OWNS_TLS'
-          fi
-
-      - name: Audit GitHub Pages TXT verification record
-        shell: bash
-        run: |
-          set -euo pipefail
-          txt=$(dig +short TXT "$GITHUB_PAGES_CHALLENGE" | tr -d '"' || true)
-          if [ -n "$txt" ]; then
-            echo 'GITHUB_PAGES_DOMAIN_TXT=PASS'
-            echo 'GITHUB_PAGES_DOMAIN_TXT_READY=true' >> "$GITHUB_ENV"
-          else
-            echo "GITHUB_PAGES_DOMAIN_TXT=ACTION_REQUIRED name=${GITHUB_PAGES_CHALLENGE}"
-            echo 'GITHUB_PAGES_DOMAIN_TXT_READY=false' >> "$GITHUB_ENV"
-          fi
-
-      - name: Verify Cloudflare public edge and immutable app
-        shell: bash
-        run: |
-          set -euo pipefail
-          actual=$(dig @1.1.1.1 +short A "$DOMAIN" | sort || true)
-          test -n "$actual"
-          if grep -qE '^185\.199\.(108|109|110|111)\.153$' <<<"$actual"; then
-            echo 'CLOUDFLARE_EDGE_DNS=FAIL public DNS bypasses Cloudflare edge.' >&2
-            exit 20
-          fi
-          echo "CLOUDFLARE_EDGE_DNS=PASS ${actual//$'\n'/, }"
-
-          home=$(mktemp)
-          curl --fail --silent --show-error --location \
-            --connect-timeout 8 --max-time 20 --proto '=https' --tlsv1.2 \
-            --output "$home" "https://${DOMAIN}/"
-          app_path=$(grep -oE '/app\.[0-9a-f]{40}\.js' "$home" | head -n1 || true)
-          test -n "$app_path"
-
-          app=$(mktemp)
-          curl --fail --silent --show-error --location \
-            --connect-timeout 8 --max-time 20 --proto '=https' --tlsv1.2 \
-            --output "$app" "https://${DOMAIN}${app_path}"
-          grep -Fq 'const governedIntakeUrl = (ids)' "$app"
-          ! grep -Fq 'const directCheckout =' "$app"
-          ! grep -Fq '/project-intake-bridge.js' "$home"
-          echo "PUBLIC_IMMUTABLE_APP=${app_path}"
-          echo 'PUBLIC_GOVERNED_INTAKE_BUNDLE=PASS'
-
-      - name: Summarize readiness blockers
-        shell: bash
-        run: |
-          set -euo pipefail
-          failures=0
-          if [ "${ROOT_PAGES_API_READY:-false}" != true ]; then
-            echo 'BLOCKER_ROOT_PAGES_API=PAGES_AUDIT_TOKEN missing or root Pages API not ready' >&2
-            failures=$((failures + 1))
-          fi
-          if [ "${GITHUB_PAGES_PROTECTED_DOMAIN_READY:-false}" = false ]; then
-            echo 'BLOCKER_GITHUB_DOMAIN_VERIFICATION=verify jadeltechrd.com in GitHub profile Pages settings' >&2
-            failures=$((failures + 1))
-          fi
-          if [ "${GITHUB_PAGES_DOMAIN_TXT_READY:-false}" != true ]; then
-            echo "BLOCKER_GITHUB_DOMAIN_TXT=add or wait for ${GITHUB_PAGES_CHALLENGE}" >&2
-            failures=$((failures + 1))
-          fi
-          if [ "$failures" -gt 0 ]; then
-            exit 30
-          fi
-          echo 'PAGES_DOMAIN_READINESS=PASS'
+      - name: Verify live Pages owner, deployment, edge and immutable frontend
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/audit_active_pages.py

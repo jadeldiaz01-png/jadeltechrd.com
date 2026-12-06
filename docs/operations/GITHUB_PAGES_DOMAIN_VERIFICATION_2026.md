@@ -1,4 +1,28 @@
-# GitHub Pages Domain Verification Runbook - 2026
+# GitHub Pages domain verification for jadeltechrd.com
+
+> Historical topology: the account root Pages repo no longer holds the custom domain. The live site is deployed by this repository's Pages workflow. Use the canonical read-only audit below; do not provision the legacy cross-repository token for this topology.
+
+## Current operating procedure
+
+The canonical Pages repository is `jadeldiaz01-png/jadeltechrd.com`. Match the successful
+`github-pages` deployment ID and its exact SHA to the immutable frontend script served
+by the public website. GitHub account verification, DNS TXT and proxied HTTPS each
+verify different properties; no single successful web request proves all three.
+
+The scheduled audit uses the repository-scoped `GITHUB_TOKEN` with Pages, Deployments
+and Contents read access; there are no cross-repository credentials. It checks the
+effective Pages custom domain and verification state, verifies TXT existence, and requires a successful Pages deployment and a
+valid HTTPS redirect and Cloudflare response with the exact deployed frontend SHA.
+GitHub may report `https_enforced: false` for the origin; that is not an exemption
+from the independent public-edge HTTPS checks. A repository-scoped token is not used for the optional origin-health endpoint; an
+inconclusive origin probe behind the proxy does not count as a passing origin probe.
+
+For a read-only local check, use an already authorized GitHub CLI login and run
+`python3 -B scripts/audit_active_pages.py` (Windows: `py -3 -B scripts/audit_active_pages.py`).
+Add `--origin-health` only when your local authorized CLI session can read that extra diagnostic.
+Do not use a production publish or a DNS change to diagnose an audit result.
+
+## Historical notes (superseded)
 
 ## Current production stance
 
