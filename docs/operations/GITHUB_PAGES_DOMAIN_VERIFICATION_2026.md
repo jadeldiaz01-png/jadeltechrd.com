@@ -11,15 +11,15 @@ verify different properties; no single successful web request proves all three.
 
 The scheduled audit uses the repository-scoped `GITHUB_TOKEN` with Pages, Deployments
 and Contents read access; there are no cross-repository credentials. It checks the
-effective Pages custom domain and verification state, observes the origin health
-response, verifies TXT existence, and requires a successful Pages deployment and a
+effective Pages custom domain and verification state, verifies TXT existence, and requires a successful Pages deployment and a
 valid HTTPS redirect and Cloudflare response with the exact deployed frontend SHA.
 GitHub may report `https_enforced: false` for the origin; that is not an exemption
-from the independent public-edge HTTPS checks. An inconclusive GitHub origin probe
-behind the proxy does not count as a passing origin probe.
+from the independent public-edge HTTPS checks. A repository-scoped token is not used for the optional origin-health endpoint; an
+inconclusive origin probe behind the proxy does not count as a passing origin probe.
 
 For a read-only local check, use an already authorized GitHub CLI login and run
 `python3 -B scripts/audit_active_pages.py` (Windows: `py -3 -B scripts/audit_active_pages.py`).
+Add `--origin-health` only when your local authorized CLI session can read that extra diagnostic.
 Do not use a production publish or a DNS change to diagnose an audit result.
 
 ## Historical notes (superseded)
