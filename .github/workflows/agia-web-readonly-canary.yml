@@ -1,0 +1,55 @@
+name: AGIA WEB read-only canary
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact jadeltechrd.com main commit to audit
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: agia-web-readonly-canary
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pages: read
+      deployments: read
+    steps:
+      - name: Verify exact WEB workflow and source
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
+          [[ "$GITHUB_REPOSITORY" == jadeldiaz01-png/jadeltechrd.com ]]
+          [[ "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$GITHUB_SHA" == "$EXPECTED_SHA" && "$WORKFLOW_SHA" == "$EXPECTED_SHA" ]]
+          printf 'AGIA_WEB_SOURCE_SHA=%s\n' "$EXPECTED_SHA"
+
+      - name: Check out exact source without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.expected_sha }}
+          persist-credentials: false
+
+      - name: Verify deployment and public edge without changes
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]]
+          python3 -B scripts/audit_active_pages.py
+          printf 'AGIA_WEB_READONLY_CANARY=PASS\n'
