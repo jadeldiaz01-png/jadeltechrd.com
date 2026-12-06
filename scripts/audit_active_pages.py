@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Read-only audit of the active Pages deployment and public Cloudflare edge."""
+import argparse
 import email
 import json
 import os
@@ -54,17 +55,22 @@ def request(url, *, accept=None):
 
 
 def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--origin-health", action="store_true",
+                   help="also query the optional Pages origin diagnostic with an authorized CLI session")
+    args = p.parse_args()
     site = github("pages")
     require(site.get("cname") == DOMAIN and site.get("build_type") == "workflow", "CANONICAL_PAGES_CONFIG")
     require(site.get("protected_domain_state") == "verified", "GITHUB_PAGES_PROTECTED_DOMAIN")
     if site.get("https_enforced") is not True:
         print("PAGES_ORIGIN_HTTPS_ENFORCED=NO; assessing public edge separately")
-    health = github("pages/health").get("domain") or {}
-    require(health.get("host") == DOMAIN, "PAGES_HEALTH_DOMAIN_MATCH")
-    # GitHub origin probes may see the Cloudflare proxy rather than GitHub IPs.
-    # Record their observation, but require independent public edge and SHA proof.
-    healthy = all(health.get(k) is True for k in ("is_valid", "is_served_by_pages", "is_proxied", "responds_to_https"))
-    print("PAGES_ORIGIN_HEALTH=" + ("PASS" if healthy else "INCONCLUSIVE_BEHIND_PROXY"))
+    if args.origin_health:
+        health = github("pages/health").get("domain") or {}
+        require(health.get("host") == DOMAIN, "PAGES_HEALTH_DOMAIN_MATCH")
+        healthy = all(health.get(k) is True for k in ("is_valid", "is_served_by_pages", "is_proxied", "responds_to_https"))
+        print("PAGES_ORIGIN_HEALTH=" + ("PASS" if healthy else "INCONCLUSIVE_BEHIND_PROXY"))
+    else:
+        print("PAGES_ORIGIN_HEALTH=NOT_EVALUATED_BY_REPOSITORY_TOKEN")
     if os.name == "nt":
         dns = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
                f"Resolve-DnsName -Name '{CHALLENGE}' -Type TXT -DnsOnly -ErrorAction Stop | "
