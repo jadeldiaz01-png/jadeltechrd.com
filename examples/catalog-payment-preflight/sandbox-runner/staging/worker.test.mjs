@@ -160,3 +160,20 @@ test("wrong version metadata and wrong identity in isolated bindings deny before
   assert.equal((await badProfile.invoke()).body.code,"CASE_BINDING_NOT_PROVEN");
   assert.deepEqual(badProfile.out,[]);
 });
+
+
+test("account-scoped workers.dev needs the Worker flag, exact configured host and original HMAC",async t=>{
+  const dev="jadel-catalog-invoice-sandbox-isolated.fixture-sandbox.workers.dev";
+  const off=await fixture(t,"normal",{STAGE_EXPECTED_HOST:dev});
+  assert.equal((await off.invoke({host:dev})).status,404);
+  assert.deepEqual(off.out,[]);
+  const f=await fixture(t,"normal",{STAGE_EXPECTED_HOST:dev,STAGE_WORKERS_DEV_ARMED:"true"});
+  for(const host of [HOST,"jadeltechrd.com",dev.replace("fixture-sandbox","wrong-account"),"preview-"+dev])
+    assert.equal((await f.invoke({host})).status,404);
+  assert.equal((await f.invoke({host:dev,key:"cd".repeat(32)})).status,403);
+  assert.deepEqual(f.out,[]);
+  const r=await f.invoke({host:dev});
+  assert.equal(r.status,200,JSON.stringify(r));
+  assert.equal(r.body.sent,false);assert.equal(r.body.paid,false);
+  assert.equal((await f.invoke({host:dev,nonce:uuid(81)})).status,409);
+});

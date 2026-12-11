@@ -24,6 +24,9 @@ HASH = r"[a-f0-9]{64}"
 ID = r"[a-f0-9]{32}"
 NAMESPACE = r"jadel-catalog-invoice-sandbox-[a-z0-9]{3,24}"
 HOST = r"invoice-sandbox-[a-z0-9]{3,24}\.jadeltechrd\.com"
+ACCOUNT_SUFFIX = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+DEV_HOST = NAMESPACE + r"\." + ACCOUNT_SUFFIX + r"\.workers\.dev"
+DEV_MODE = "sandbox_workers_dev"
 TOKEN = r"[A-Za-z0-9_.=-]{20,512}"
 LIMIT = 128 * 1024
 VERSION_BINDINGS = {
@@ -68,11 +71,11 @@ def parse(data):
     return json.loads(data, object_pairs_hook=unique)
 
 
-def request(host, path, verb="GET", headers=None, body=None):
+def request(host, path, verb="GET", headers=None, body=None, *, verified_workers_dev_host=None):
     # Direct TLS only; no redirect, proxy, retries, fallback, user-supplied URL or provider HTTP.
-    need(host in {"api.github.com", "api.cloudflare.com"} or full(HOST, host), "HOST_NOT_ALLOWLISTED")
+    need(host in {"api.github.com", "api.cloudflare.com"} or full(HOST, host) or (host == verified_workers_dev_host and full(DEV_HOST, host)), "HOST_NOT_ALLOWLISTED")
     need(verb == "GET" and host in {"api.github.com", "api.cloudflare.com"} and body is None or
-         verb == "POST" and full(HOST, host) and path == PATH and isinstance(body, bytes), "METHOD_NOT_ALLOWLISTED")
+         verb == "POST" and (full(HOST, host) or (host == verified_workers_dev_host and full(DEV_HOST, host))) and path == PATH and isinstance(body, bytes), "METHOD_NOT_ALLOWLISTED")
     conn = http.client.HTTPSConnection(host, timeout=15)
     try:
         conn.request(verb, path, body=body, headers=headers or {})
@@ -126,13 +129,20 @@ def github_preflight(env, sha, do_request=request):
                        do_request("api.github.com", path + "/deployment-branch-policies?per_page=100", headers=h))
 
 
-def inventory(raw):
+def inventory(raw, *, armed=None, account_id=None, suffix=None):
     cfg = parse(raw)
     checks = {
         "account_id": ID, "d1_id": UUID, "d1_name": NAMESPACE, "worker": NAMESPACE,
         "worker_version": UUID, "domain_id": r"[a-f0-9-]{32,36}", "hostname": HOST,
         "access_app_id": UUID, "access_token_id": UUID,
     }
+    if isinstance(cfg, dict) and cfg.get("transport") == DEV_MODE:
+        need(armed == "true" and full(ID, account_id) and full(ACCOUNT_SUFFIX, suffix),
+             "WORKERS_DEV_TRANSPORT_NOT_ARMED")
+        del checks["domain_id"]
+        checks.update(transport=DEV_MODE, hostname=DEV_HOST)
+        need(cfg.get("account_id") == account_id and
+             cfg.get("hostname") == f"{cfg.get('worker')}.{suffix}.workers.dev", "WRONG_SANDBOX_WORKERS_DEV_AUTHORITY")
     need(obj(cfg, checks) and all(full(p, cfg.get(k)) for k,p in checks.items()), "ISOLATION_INVENTORY_INVALID")
     return cfg
 
@@ -159,8 +169,11 @@ def cloudflare_preflight(cfg, sha, token, access_client_id, do_request=request):
     items = version.get("resources", {}).get("bindings")
     need(isinstance(items, list), "WORKER_BINDINGS_INVALID")
     bound = {item["name"]: item for item in items}
-    need(len(bound) == len(items) and set(bound) == set(VERSION_BINDINGS) and
-         all(bound[k].get("type") == t for k,t in VERSION_BINDINGS.items()), "WORKER_BINDINGS_INVALID")
+    expected_bindings = dict(VERSION_BINDINGS)
+    if cfg.get("transport") == DEV_MODE:
+        expected_bindings["STAGE_WORKERS_DEV_ARMED"] = "plain_text"
+    need(len(bound) == len(items) and set(bound) == set(expected_bindings) and
+         all(bound[k].get("type") == t for k,t in expected_bindings.items()), "WORKER_BINDINGS_INVALID")
     need(bound["DB"].get("id") == cfg["d1_id"] and
          ("database_id" not in bound["DB"] or bound["DB"]["database_id"] == cfg["d1_id"]),
          "WRONG_WORKER_D1_BINDING")
@@ -168,18 +181,31 @@ def cloudflare_preflight(cfg, sha, token, access_client_id, do_request=request):
          bound["STAGING_D1_NAMESPACE"].get("text") == cfg["d1_name"] and
          bound["STAGE_EXPECTED_HOST"].get("text") == cfg["hostname"], "WORKER_STAGE_MARKERS_MISMATCH")
 
-    # Require exact, dedicated custom-domain route and no public preview/workers.dev alias.
-    domain = get("/workers/domains/" + cfg["domain_id"])
-    need(domain.get("id") == cfg["domain_id"] and domain.get("hostname") == cfg["hostname"] and
-         domain.get("service") == cfg["worker"] and domain.get("enabled") is True and
-         domain.get("previews_enabled") is False, "WORKER_ROUTE_NOT_PINNED")
     subdomain = get(script + "/subdomain")
-    need(subdomain.get("enabled") is False and subdomain.get("previews_enabled") is False, "WORKER_PUBLIC_ALIAS_ENABLED")
+    if cfg.get("transport") == DEV_MODE:
+        owner = get("/workers/subdomain")
+        suffix = owner.get("subdomain") if isinstance(owner, dict) else None
+        need(full(ACCOUNT_SUFFIX, suffix) and cfg["hostname"] == f'{cfg["worker"]}.{suffix}.workers.dev' and
+             bound["STAGE_WORKERS_DEV_ARMED"].get("text") == "true",
+             "WORKERS_DEV_ROUTE_NOT_PINNED")
+        need(isinstance(subdomain, dict) and subdomain.get("enabled") is True and
+             subdomain.get("previews_enabled") is False, "WORKERS_DEV_ROUTE_NOT_EXCLUSIVE")
+    else:
+        domain = get("/workers/domains/" + cfg["domain_id"])
+        need(domain.get("id") == cfg["domain_id"] and domain.get("hostname") == cfg["hostname"] and
+             domain.get("service") == cfg["worker"] and domain.get("enabled") is True and
+             domain.get("previews_enabled") is False, "WORKER_ROUTE_NOT_PINNED")
+        need(subdomain.get("enabled") is False and subdomain.get("previews_enabled") is False, "WORKER_PUBLIC_ALIAS_ENABLED")
 
     app_root = "/access/apps/" + cfg["access_app_id"]
     app = get(app_root)
     need(app.get("id") == cfg["access_app_id"] and app.get("type") == "self_hosted" and
          app.get("domain") == cfg["hostname"], "ACCESS_APP_NOT_PINNED")
+    if cfg.get("transport") == DEV_MODE:
+        # Require explicit modern public destination metadata, not an ambiguous legacy domain alone.
+        need(app.get("destinations") == [{"type": "public", "uri": cfg["hostname"]}] and
+             app.get("self_hosted_domains", [cfg["hostname"]]) == [cfg["hostname"]],
+             "ACCESS_DESTINATION_NOT_EXACT_HOST")
     policies = get(app_root + "/policies?per_page=100")
     need(isinstance(policies, list) and len(policies) == 1 and policies[0].get("decision") == "non_identity" and
          policies[0].get("include") == [{"service_token": {"token_id": cfg["access_token_id"]}}] and
@@ -218,7 +244,8 @@ def post_one(cfg, sha, case, env, do_request=request, now=time.time, nonce=uuid.
                "CF-Access-Client-Id": client, "CF-Access-Client-Secret": access_secret}
     # An uncertain result after this point fences retries: no second POST, redirect, GET, or alternate channel here.
     try:
-        receipt = do_request(cfg["hostname"], PATH, verb="POST", headers=headers, body=body)
+        kwargs = {"verified_workers_dev_host": cfg["hostname"]} if do_request is request and cfg.get("transport") == DEV_MODE else {}
+        receipt = do_request(cfg["hostname"], PATH, verb="POST", headers=headers, body=body, **kwargs)
         return validate_receipt(receipt, sha)
     except (Halt, ValueError, TypeError, OSError):
         raise Halt("DRAFT_RESULT_UNCERTAIN_OR_DENIED_READ_ONLY_REVIEW_REQUIRED") from None
@@ -231,7 +258,10 @@ def execute(env, *, checkout, do_request=request, allow_post=False):
     if not allow_post:
         return {"result": "GITHUB_METADATA_PREFLIGHT_PASS"}
     need(env.get("INVOICE_SANDBOX_RAIL_ATTESTED") == "true", "ORCHESTRATION_NOT_ARMED")
-    cfg = inventory(env.get("INVOICE_SANDBOX_INVENTORY_JSON", ""))
+    cfg = inventory(env.get("INVOICE_SANDBOX_INVENTORY_JSON", ""),
+                    armed=env.get("INVOICE_SANDBOX_WORKERS_DEV_ARMED"),
+                    account_id=env.get("INVOICE_SANDBOX_WORKERS_DEV_ACCOUNT_ID"),
+                    suffix=env.get("INVOICE_SANDBOX_WORKERS_DEV_ACCOUNT_SUFFIX"))
     cloudflare_preflight(cfg, sha, env.get("CLOUDFLARE_INVOICE_METADATA_READ_TOKEN"),
                         env.get("CF_ACCESS_CLIENT_ID"), do_request)
     # Re-check exact protected main and current environment policy as close to the POST as possible.

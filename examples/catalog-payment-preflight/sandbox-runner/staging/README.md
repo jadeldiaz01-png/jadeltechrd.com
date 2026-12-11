@@ -37,3 +37,11 @@ node --test examples/catalog-payment-preflight/sandbox-runner/staging/worker.tes
 ```
 
 This starts a local Miniflare worker + isolated binding with synthetic version metadata, seeds SQLite locally, signs requests using a fake key, and redirects all outgoing requests to an in-process PayPal double. No real routes, account, deployment tag, D1 resources, PayPal API responses or provider idempotency are validated. Any future provision/deploy/run steps require separate approval; this test does not stand in for them.
+
+The optional `workers.dev` transport is restricted to an exact dedicated host
+and requires the explicit deployed `STAGE_WORKERS_DEV_ARMED=true` binding;
+the orchestration runbook additionally requires Sandbox account/subdomain
+metadata, previews off, and exact service-token-only Access. The Worker
+still requires HMAC, approved SHA, isolated authority, and a one-shot
+claim. Do not enable it merely to satisfy local fixture tests. The original
+custom-domain path remains available with `workers.dev` disabled.

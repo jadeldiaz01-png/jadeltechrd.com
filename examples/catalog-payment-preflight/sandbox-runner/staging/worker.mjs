@@ -10,6 +10,7 @@ const HEX=/^[a-f0-9]{64}$/;
 const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const NAMESPACE=/^jadel-catalog-invoice-sandbox-[a-z0-9-]{1,32}$/;
 const HOST=/^invoice-sandbox-[a-z0-9-]{1,32}\.jadeltechrd\.com$/;
+const DEV_HOST=/^jadel-catalog-invoice-sandbox-[a-z0-9]{3,24}\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.workers\.dev$/;
 const PERSONAL=/^sb-[a-z0-9]{4,64}@personal\.example\.com$/;
 const BUSINESS=/^sb-[a-z0-9]{4,64}@business\.example\.com$/;
 const CREDENTIAL=/^[A-Za-z0-9_-]{16,256}$/;
@@ -52,7 +53,8 @@ async function authenticate(request, env, body,clock) {
 }
 function topology(env,url) {
   return env.STAGE_MODE==="ISOLATED_PAYPAL_INVOICE_SANDBOX"&&match(NAMESPACE,env.STAGING_D1_NAMESPACE)&&
-    match(SHA,env.EXPECTED_SHA)&&match(HOST,env.STAGE_EXPECTED_HOST)&&!env.STAGE_EXPECTED_HOST.endsWith(".workers.dev")&&
+    match(SHA,env.EXPECTED_SHA)&&(match(HOST,env.STAGE_EXPECTED_HOST)||
+      (env.STAGE_WORKERS_DEV_ARMED==="true"&&match(DEV_HOST,env.STAGE_EXPECTED_HOST)))&&
     url.protocol==="https:"&&url.host===env.STAGE_EXPECTED_HOST&&
     env.STAGE_VERSION_METADATA?.tag==="git:"+env.EXPECTED_SHA;
 }
