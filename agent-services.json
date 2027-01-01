@@ -21,15 +21,15 @@
   },
   "nexus_ai_automation_v0_3_0": {
     "agent_id": "nexus_ai_automation_v0.3.0",
-    "public_role": "Governed service router and evidence coordinator for Jadel Tech RD",
-    "public_mode": "DISCOVERY_AND_INTAKE_ONLY",
-    "production_runtime": "PRIVATE_CONTROL_PLANE_REQUIRED",
+    "public_role": "Catalog capability description only; no verified live service router or evidence coordinator",
+    "public_mode": "CAPABILITY_DESCRIPTION_ONLY",
+    "production_runtime": "NOT_ESTABLISHED",
     "runtime_interfaces": {
       "public_site": "https://jadeltechrd.com/",
       "human_intake": "https://jadeltechrd.com/solicitar-proyecto.html",
       "service_catalog": "https://jadeltechrd.com/agent-services.json",
       "llms_txt": "https://jadeltechrd.com/llms.txt",
-      "approval_console": "https://jadeltechrd.com/approval-console.html"
+      "approval_console": null
     },
     "capabilities": [
       "service_intake_briefing",
@@ -81,29 +81,46 @@
       "approval_receipt",
       "ledger_event",
       "work_order_id"
-    ]
+    ],
+    "live_runtime_verified": false,
+    "capabilities_status": "DESCRIPTIVE_ONLY_NOT_AVAILABILITY_EVIDENCE",
+    "runtime_interfaces_status": "REFERENCE_URLS_NOT_VERIFIED_AS_ACTIVE_RUNTIME"
   },
   "currency": "USD",
   "pricing_semantics": {
-    "exact": "Published catalog amount",
-    "minimum": "Starting amount; final quote depends on scope"
+    "exact": "Existing numeric catalog amount; reference only until a human confirms availability and scope",
+    "minimum": "Starting reference amount; final availability and quote depend on human-reviewed scope"
   },
   "services": [
     {
       "id": "architecture",
       "name": "Arquitectura Agentic & Automatización",
-      "maturity": "IMPLEMENTABLE_ENGINEERING_SERVICE",
+      "maturity": "BLUEPRINT_PLANNING_ONLY",
       "pricing": {
         "setup": {
           "amount_minor": 25000,
           "mode": "minimum"
         }
+      },
+      "availability_note": "Planning offer only; production development is separately scoped and quoted.",
+      "entity_type": "service",
+      "category": "automation",
+      "icon": "⌘",
+      "deliverables": [
+        "Mapa de procesos",
+        "Arquitectura objetivo",
+        "Backlog priorizado",
+        "Plan de integración"
+      ],
+      "request_label": {
+        "en": "AI Automation Blueprint · one workflow assessment and plan",
+        "es": "Arquitectura Agentic & Automatización"
       }
     },
     {
       "id": "support",
       "name": "Agente de Soporte & Tickets",
-      "maturity": "CONTAINER_QUALIFIED_IMPLEMENTABLE",
+      "maturity": "HOLD_NOT_OFFERED",
       "pricing": {
         "setup": {
           "amount_minor": 90000,
@@ -113,12 +130,26 @@
           "amount_minor": 14900,
           "mode": "exact"
         }
+      },
+      "availability_note": "SuperTicket is on HOLD; assessment only, not offered as an available product.",
+      "entity_type": "service",
+      "category": "business",
+      "icon": "◎",
+      "deliverables": [
+        "Chat de soporte",
+        "Gestión de tickets",
+        "Escalación humana",
+        "Dashboard"
+      ],
+      "request_label": {
+        "en": "Support & Ticketing · SuperTicket on HOLD",
+        "es": "Soporte & Tickets · SuperTicket en HOLD"
       }
     },
     {
       "id": "sales",
       "name": "Sales & Lead Intelligence",
-      "maturity": "SUPERVISED_PILOT",
+      "maturity": "CRM_CANDIDATE_LOCAL_ACCESS_TESTS_ONLY",
       "pricing": {
         "setup": {
           "amount_minor": 150000,
@@ -128,12 +159,26 @@
           "amount_minor": 29900,
           "mode": "exact"
         }
+      },
+      "availability_note": "Jadel Leads CRM is a candidate; 14 reported local access tests do not establish customer integration or operational availability.",
+      "entity_type": "service",
+      "category": "business",
+      "icon": "↗",
+      "deliverables": [
+        "Lead research",
+        "Scoring",
+        "Brief comercial",
+        "Aprobaciones"
+      ],
+      "request_label": {
+        "en": "Sales & Lead Intelligence · Jadel Leads CRM candidate",
+        "es": "Sales & Lead Intelligence · Jadel Leads CRM candidato"
       }
     },
     {
       "id": "social",
       "name": "Social Trend Intelligence",
-      "maturity": "SUPERVISED_GOVERNED_PILOT",
+      "maturity": "SCOPE_ASSESSMENT_ONLY",
       "pricing": {
         "setup": {
           "amount_minor": 75000,
@@ -143,12 +188,26 @@
           "amount_minor": 19900,
           "mode": "exact"
         }
+      },
+      "availability_note": "Assessment only; source permissions and content rights require review.",
+      "entity_type": "service",
+      "category": "media",
+      "icon": "◉",
+      "deliverables": [
+        "Trend scoring",
+        "Creative brief",
+        "Rights review",
+        "Feedback loop"
+      ],
+      "request_label": {
+        "en": "Social Trend Intelligence · scope assessment",
+        "es": "Social Trend Intelligence · evaluación de alcance"
       }
     },
     {
       "id": "cineforge",
-      "name": "CineForge · Video Premium",
-      "maturity": "GOVERNED_MEDIA_PILOT",
+      "name": "CineForge · candidato de video",
+      "maturity": "REST_READ_CANDIDATE_PUBLISHING_HOLD",
       "pricing": {
         "unit": {
           "amount_minor": 18000,
@@ -158,23 +217,55 @@
           "amount_minor": 89900,
           "mode": "minimum"
         }
+      },
+      "availability_note": "Candidate only; REST reading was reported restored in a candidate, but publishing and public operation are not established.",
+      "entity_type": "service",
+      "pricing_unit_labels": {
+        "unit": "reel",
+        "monthly_pack": "packs/mes"
+      },
+      "category": "media",
+      "icon": "▶",
+      "deliverables": [
+        "Creative direction",
+        "Video QC",
+        "Caption/thumbnail",
+        "Publisher connectors"
+      ],
+      "request_label": {
+        "en": "CineForge · candidate; publishing not established",
+        "es": "CineForge · candidato; publicación no acreditada"
       }
     },
     {
       "id": "meta",
       "name": "Meta/Facebook Integration & App Review",
-      "maturity": "IMPLEMENTABLE_PER_CUSTOMER",
+      "maturity": "SCOPE_ASSESSMENT_ONLY",
       "pricing": {
         "setup": {
           "amount_minor": 85000,
           "mode": "minimum"
         }
+      },
+      "availability_note": "Assessment only; customer eligibility and required permissions must be verified.",
+      "entity_type": "service",
+      "category": "integrations",
+      "icon": "∞",
+      "deliverables": [
+        "OAuth",
+        "Pages API",
+        "Review readiness",
+        "Compliance URLs"
+      ],
+      "request_label": {
+        "en": "Meta/Facebook Integration · permissions to verify",
+        "es": "Meta/Facebook Integration · permisos por validar"
       }
     },
     {
       "id": "analytics",
       "name": "Dashboards & Decision Intelligence",
-      "maturity": "IMPLEMENTABLE_ENGINEERING_SERVICE",
+      "maturity": "SCOPE_ASSESSMENT_ONLY",
       "pricing": {
         "setup": {
           "amount_minor": 65000,
@@ -184,12 +275,26 @@
           "amount_minor": 9900,
           "mode": "exact"
         }
+      },
+      "availability_note": "Assessment only; no installed dashboard or data access is claimed.",
+      "entity_type": "service",
+      "category": "data",
+      "icon": "▦",
+      "deliverables": [
+        "Definición de KPIs",
+        "Dashboard ejecutivo y operativo",
+        "Calidad y trazabilidad",
+        "Alertas y exportación"
+      ],
+      "request_label": {
+        "en": "Dashboards & Decision Intelligence · assessment",
+        "es": "Dashboards & Decision Intelligence · evaluación"
       }
     },
     {
       "id": "revenue",
       "name": "Revenue Opportunity Intelligence",
-      "maturity": "GOVERNED_REVENUE_PILOT",
+      "maturity": "PRIVATE_DRAFT_PREPARATION_NO_ACK",
       "pricing": {
         "setup": {
           "amount_minor": 180000,
@@ -199,23 +304,51 @@
           "amount_minor": 34900,
           "mode": "exact"
         }
+      },
+      "availability_note": "Nexus is private and OFF; no verified acknowledgement, consumption, external sending, or payment execution.",
+      "entity_type": "service",
+      "category": "automation",
+      "icon": "$",
+      "deliverables": [
+        "Opportunity scoring",
+        "Cost model",
+        "Evidence ledger",
+        "Approval gates"
+      ],
+      "request_label": {
+        "en": "Revenue Opportunity Intelligence · private Nexus OFF; no verified ACK",
+        "es": "Revenue Opportunity Intelligence · Nexus privado OFF; sin ACK"
       }
     },
     {
       "id": "quant",
       "name": "Quant Research & Trading Risk Systems",
-      "maturity": "RESEARCH_TESTNET_ONLY",
+      "maturity": "RESEARCH_ONLY_NO_LIVE_CAPITAL",
       "pricing": {
         "setup": {
           "amount_minor": 200000,
           "mode": "minimum"
         }
+      },
+      "availability_note": "Supervisor V15Q is private research-only; no live capital or production execution.",
+      "entity_type": "service",
+      "category": "research",
+      "icon": "∑",
+      "deliverables": [
+        "Research pipeline",
+        "Backtest design",
+        "Risk controls",
+        "Production gates"
+      ],
+      "request_label": {
+        "en": "Quant Research & Trading Risk Systems · research-only",
+        "es": "Quant Research & Trading Risk · research-only"
       }
     },
     {
       "id": "governance",
       "name": "AI Governance & Production Readiness",
-      "maturity": "IMPLEMENTABLE_ENGINEERING_SERVICE",
+      "maturity": "LOCAL_TESTS_CUSTODY_HOLD",
       "pricing": {
         "setup": {
           "amount_minor": 250000,
@@ -225,12 +358,26 @@
           "amount_minor": 29900,
           "mode": "exact"
         }
+      },
+      "availability_note": "AGIA reports local tests; custody and real executor remain on HOLD.",
+      "entity_type": "service",
+      "category": "security",
+      "icon": "◇",
+      "deliverables": [
+        "Threat model",
+        "Policy gates",
+        "CI/CD controls",
+        "Readiness report"
+      ],
+      "request_label": {
+        "en": "AI Governance & Production Readiness · AGIA; executor HOLD",
+        "es": "AI Governance & Production Readiness · AGIA; ejecutor HOLD"
       }
     },
     {
       "id": "multiagent",
       "name": "Multi-Agent Orchestration",
-      "maturity": "GOVERNED_RUNTIME_PILOT",
+      "maturity": "SCOPE_ASSESSMENT_ONLY",
       "pricing": {
         "setup": {
           "amount_minor": 450000,
@@ -240,6 +387,20 @@
           "amount_minor": 79000,
           "mode": "exact"
         }
+      },
+      "availability_note": "Architecture assessment only; an available multi-agent runtime is not established.",
+      "entity_type": "service",
+      "category": "automation",
+      "icon": "✦",
+      "deliverables": [
+        "Agent registry",
+        "Routing",
+        "Durable workflows",
+        "Observability"
+      ],
+      "request_label": {
+        "en": "Multi-Agent Orchestration · architecture assessment",
+        "es": "Multi-Agent Orchestration · evaluación de arquitectura"
       }
     }
   ],
@@ -260,7 +421,8 @@
       "landing_url": "https://jadeltechrd.com/automatizacion-procesos-ia-rd.html",
       "human_intake_url": "https://jadeltechrd.com/solicitar-proyecto.html?services=architecture&offer_id=automation_blueprint",
       "primary_price_component": "setup",
-      "checkout_authority": "HUMAN_GATED"
+      "checkout_authority": "HUMAN_GATED",
+      "entity_type": "offer"
     },
     {
       "id": "whatsapp_support",
@@ -268,7 +430,8 @@
       "landing_url": "https://jadeltechrd.com/whatsapp-ia-empresas-rd.html",
       "human_intake_url": "https://jadeltechrd.com/solicitar-proyecto.html?services=support&offer_id=whatsapp_support",
       "primary_price_component": "setup",
-      "checkout_authority": "HUMAN_GATED"
+      "checkout_authority": "HUMAN_GATED",
+      "entity_type": "offer"
     },
     {
       "id": "sales_lead_intelligence",
@@ -276,7 +439,9 @@
       "landing_url": "https://jadeltechrd.com/agente-ventas-ia-rd.html",
       "human_intake_url": "https://jadeltechrd.com/solicitar-proyecto.html?services=sales&offer_id=sales_lead_intelligence",
       "primary_price_component": "setup",
-      "checkout_authority": "HUMAN_GATED"
+      "checkout_authority": "HUMAN_GATED",
+      "entity_type": "offer"
     }
-  ]
+  ],
+  "catalog_notice": "All entries are requests for human scope assessment and quote review. Maturity labels do not establish product availability, delivery, live operation, or an implementation commitment. Published amounts are catalog references only; final scope and price require a human quote."
 }

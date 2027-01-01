@@ -65,9 +65,10 @@
 
     window.dataLayer = window.dataLayer || [];
     gtag("js", new Date());
-    const configParams = { send_page_view: true };
+    const configParams = { send_page_view: false, page_referrer: "" };
     if (cfg.debugMode === true) configParams.debug_mode = true;
     gtag("config", cfg.measurementId, configParams);
+    sendSafePageView();
 
     const script = document.createElement("script");
     script.async = true;
@@ -77,8 +78,19 @@
     return true;
   }
 
+  function sendSafePageView() {
+    const current = new URL(String(window.location.href));
+    const path = current.pathname;
+    if (!allowedAttributionValues.landing_path.has(path)) return false;
+    gtag("event", "page_view", {
+      page_location: "https://jadeltechrd.com" + path,
+      page_referrer: ""
+    });
+    return true;
+  }
+
   function send(eventName, params) {
-    if (!initialized || !consentGranted || !eventAllowlist.has(eventName)) return false;
+    if (!initialized || !consentGranted || !eventAllowlist.has(eventName) || eventName === "page_view") return false;
     gtag("event", eventName, sanitize(params));
     return true;
   }
