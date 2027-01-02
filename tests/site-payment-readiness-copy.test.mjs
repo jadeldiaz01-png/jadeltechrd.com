@@ -84,23 +84,51 @@ test("monthly public prices require explicit PayPal subscription approval", () =
 const pilotEs = /piloto de PayPal LIVE admite un pago único en USD de hasta US\$250 por cotización aprobada\. No hay suscripciones automáticas/i;
 const pilotEn = /PayPal LIVE pilot supports a one-time USD payment of up to US\$250 per approved quote\. Automatic subscriptions are not available/i;
 
+function validateIntakePaymentCopy(source, en) {
+  const prefix = en ? 'After you accept your quote,' : 'Una vez aceptada tu cotización,';
+  const expected = en
+    ? 'After you accept your quote, Jadel Tech RD will tell you which payment options are available for that amount and service. Submitting this request does not create a charge, accept a quote, or start a payment. Reconciliation of the first real payment has not yet been verified.'
+    : 'Una vez aceptada tu cotización, Jadel Tech RD te indicará las opciones de pago que estén disponibles para ese importe y servicio. Enviar esta solicitud no genera un cobro, no acepta la cotización ni inicia un pago. La conciliación del primer pago real aún está pendiente de verificación.';
+  const explanations = [...source.matchAll(/<(p|span)>([^<]+)<\/\1>/g)]
+    .map(([, , copy]) => copy).filter(copy => copy.startsWith(prefix));
+  assert.equal(explanations.length, 2);
+  for (const copy of explanations) assert.equal(copy, expected);
+  assert.doesNotMatch(source, en ? pilotEn : pilotEs);
+  assert.doesNotMatch(source, /Nexus AI Automation|paypal\.me\/|paypal\.com\/(?:checkoutnow|ncp\/payment\/)/i);
+}
+
+test('intake copy rejects missing reconciliation, charge authority, generic pilot and a direct payment link', () => {
+  const source = fs.readFileSync('en/request-project.html', 'utf8');
+  validateIntakePaymentCopy(source, true);
+  for (const variant of [
+    source.replace('Reconciliation of the first real payment has not yet been verified.', 'Reconciliation is certified.'),
+    source.replace('does not create a charge, accept a quote, or start a payment', 'can create a charge'),
+    source + 'The PayPal LIVE pilot supports a one-time USD payment of up to US$250 per approved quote. Automatic subscriptions are not available.',
+    source + '<a href="https://paypal.me/test">Pay</a>'
+  ]) assert.throws(() => validateIntakePaymentCopy(variant, true));
+});
+
 for (const path of ['index.html', 'app.js', 'solicitar-proyecto.html', 'en/request-project.html', 'en/index.html']) {
   test(`${path} describes only the bounded quote-based pilot without implying a charge or certification`, () => {
     const source = fs.readFileSync(path, 'utf8');
-    assert.match(source, path.startsWith('en/') ? pilotEn : pilotEs);
+    if (path === 'en/request-project.html' || path === 'solicitar-proyecto.html') {
+      validateIntakePaymentCopy(source, path.startsWith('en/'));
+    } else {
+      assert.match(source, path.startsWith('en/') ? pilotEn : pilotEs);
+    }
     assert.doesNotMatch(source, /14,800|checkout PayPal LIVE no está habilitado|PayPal LIVE checkout is not enabled|captura LIVE deshabilitada|cobro LIVE pendiente/i);
     assert.doesNotMatch(source, /paypal\.me\/|paypal\.com\/(?:checkoutnow|ncp\/payment\/)/i);
     assert.doesNotMatch(source, /conciliación LIVE certificada|LIVE payment reconciliation is certified/i);
     if (path.includes('request-project.html') || path.includes('solicitar-proyecto.html')) {
-      assert.match(source, /no crea una orden ni genera un cobro|does not create an order or charge you/i);
+      assert.match(source, /no genera un cobro, no acepta la cotización ni inicia un pago|does not create a charge, accept a quote, or start a payment/i);
     }
   });
 }
 
 for (const [path, count, heading, pending] of [
   ['en/index.html', 1, 'The PayPal LIVE pilot', /Reconciliation of the first real payment is still pending\./],
-  ['en/request-project.html', 2, 'The PayPal LIVE pilot', /Reconciliation of the first real payment is still pending\./],
-  ['solicitar-proyecto.html', 2, 'El piloto de PayPal LIVE', /La conciliación del primer pago real sigue pendiente\./],
+  ['en/request-project.html', 2, 'After you accept your quote,', /Reconciliation of the first real payment has not yet been verified\./],
+  ['solicitar-proyecto.html', 2, 'Una vez aceptada tu cotización,', /La conciliación del primer pago real aún está pendiente de verificación\./],
 ]) {
   test(`${path} discloses the pending first reconciliation in each pilot explanation`, () => {
     const source = fs.readFileSync(path, 'utf8');

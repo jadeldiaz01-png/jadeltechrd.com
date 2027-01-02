@@ -309,7 +309,7 @@
     "code_observations": [
       {
         "path": "agent-services.json",
-        "blob_sha": "47e0eca30beac9007cac2f53c6713b4e18127038",
+        "blob_sha": "4414715b139ad30c0435eadf4965c1051b8303e6",
         "fact": "Sales service advertised only as SUPERVISED_PILOT",
         "id": "sales_public_catalog"
       },

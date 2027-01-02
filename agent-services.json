@@ -19,25 +19,21 @@
     "autonomous_production_deploy": false,
     "human_intake_required": true
   },
-  "nexus_ai_automation_v0_3_0": {
+  "nexus_ai_automation_v0_3_0":   {
     "agent_id": "nexus_ai_automation_v0.3.0",
-    "public_role": "Governed service router and evidence coordinator for Jadel Tech RD",
-    "public_mode": "DISCOVERY_AND_INTAKE_ONLY",
-    "production_runtime": "PRIVATE_CONTROL_PLANE_REQUIRED",
+    "public_role": "Private opportunity research and draft-preparation description only; not connected to public website intake, quotes, or payments; no verified live runtime",
+    "public_mode": "CAPABILITY_DESCRIPTION_ONLY",
+    "production_runtime": "NOT_ESTABLISHED",
     "runtime_interfaces": {
       "public_site": "https://jadeltechrd.com/",
       "human_intake": "https://jadeltechrd.com/solicitar-proyecto.html",
       "service_catalog": "https://jadeltechrd.com/agent-services.json",
       "llms_txt": "https://jadeltechrd.com/llms.txt",
-      "approval_console": "https://jadeltechrd.com/approval-console.html"
+      "approval_console": null
     },
     "capabilities": [
-      "service_intake_briefing",
-      "service_routing",
       "opportunity_scoring",
       "proposal_draft_preparation",
-      "quote_payment_workflow_coordination",
-      "paypal_order_evidence_reconciliation",
       "work_order_generation",
       "support_ticket_triage",
       "lead_research_packet_preparation",
@@ -81,7 +77,10 @@
       "approval_receipt",
       "ledger_event",
       "work_order_id"
-    ]
+    ],
+    "live_runtime_verified": false,
+    "capabilities_status": "DESCRIPTIVE_ONLY_NOT_AVAILABILITY_EVIDENCE",
+    "runtime_interfaces_status": "REFERENCE_URLS_ONLY; NO_ACTIVE_RUNTIME_OR_WEBSITE_INTAKE_CONNECTION_VERIFIED"
   },
   "currency": "USD",
   "pricing_semantics": {
