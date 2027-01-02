@@ -20,7 +20,7 @@ const copy = english ? {
   configUnavailable: "The secure intake is temporarily unavailable. No information was sent.",
   configInvalid: "The secure intake configuration could not be verified. No information was sent.",
   turnstileTimeout: "Cloudflare verification did not load in time. Check script blockers or retry.",
-  blocked: "No information was sent. The form remains closed until secure verification is available.",
+  blocked: "No information was sent. Jadel Tech RD keeps the request form closed until secure verification is available.",
   unknownBlock: "Secure verification is unavailable. The form remains blocked for safety.",
   selectServices: "Select between 1 and 8 services.",
   completeVerification: "Complete anti-bot verification.",
@@ -37,10 +37,10 @@ const copy = english ? {
   expired: "La verificación expiró. Completa el reto nuevamente.",
   verificationError: "No se pudo completar la verificación. Inténtalo de nuevo.",
   completeChallenge: "Completa la verificación para habilitar el envío.",
-  configUnavailable: "El runtime no entregó configuración pública. El formulario queda bloqueado sin enviar datos.",
-  configInvalid: "La configuración pública del runtime no pasó contrato. El formulario queda bloqueado.",
+  configUnavailable: "No se pudo preparar la verificación segura. El formulario queda bloqueado sin enviar datos.",
+  configInvalid: "No se pudo verificar la configuración del formulario. El envío permanece bloqueado.",
   turnstileTimeout: "Cloudflare Turnstile no cargó a tiempo. Revisa bloqueadores de scripts o reintenta.",
-  blocked: "No se enviaron datos. Nexus conserva el flujo en modo fail-closed hasta recuperar verificación segura.",
+  blocked: "No se enviaron datos. Jadel Tech RD mantiene el formulario cerrado hasta que la verificación segura esté disponible.",
   unknownBlock: "La verificación segura no está disponible. El formulario permanece bloqueado por seguridad.",
   selectServices: "Selecciona entre 1 y 8 servicios.",
   completeVerification: "Completa la verificación anti-bot.",
@@ -159,7 +159,7 @@ function configureBlueprintRequest() {
   document.getElementById("submit-project").textContent = "Solicitar cotización del Blueprint";
   const assuranceTitle = assurance?.querySelector("h2");
   if (assuranceTitle) assuranceTitle.textContent = "Cómo funciona el Blueprint";
-  const technicalPanel = assurance?.querySelector(".nexus-intake-panel");
+  const technicalPanel = assurance?.querySelector(".request-review-panel");
   if (technicalPanel) technicalPanel.hidden = true;
 }
 

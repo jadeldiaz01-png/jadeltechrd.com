@@ -487,30 +487,30 @@ h1, h2, h3 {
   font-weight: 850;
 }
 .payment-link-grid a:hover { color: var(--text); }
-.nexus-payment-protocol {
+.request-payment-steps {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: .85rem;
   margin-top: 1rem;
 }
-.nexus-payment-protocol > div {
+.request-payment-steps > div {
   min-height: 118px;
   padding: 1rem;
   border: 1px solid rgba(255,255,255,.08);
   border-radius: 14px;
   background: rgba(3,5,10,.34);
 }
-.nexus-payment-protocol span {
+.request-payment-steps span {
   color: var(--accent-2);
   font-size: .68rem;
   font-weight: 900;
   letter-spacing: .06em;
 }
-.nexus-payment-protocol strong {
+.request-payment-steps strong {
   display: block;
   margin: .45rem 0 .25rem;
 }
-.nexus-payment-protocol small {
+.request-payment-steps small {
   color: var(--muted);
   line-height: 1.5;
 }
@@ -652,7 +652,7 @@ h1, h2, h3 {
   .pricing-card.featured { transform: none; }
   .process-grid { grid-template-columns: repeat(2, 1fr); }
   .benchmark-grid { grid-template-columns: repeat(2, 1fr); }
-  .payment-link-grid, .nexus-payment-protocol, .revenue-infra-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .payment-link-grid, .request-payment-steps, .revenue-infra-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .revenue-state-strip { grid-template-columns: 1fr; }
 }
 
@@ -682,7 +682,7 @@ h1, h2, h3 {
   .hero-trust { display: grid; grid-template-columns: 1fr 1fr; }
   .agent-console { min-height: 430px; border-radius: 20px; }
   .console-events > div { grid-template-columns: 44px 1fr; }
-  .signal-strip, .services-grid, .process-grid, .pricing-grid, .benchmark-grid, .governance-grid, .payment-link-grid, .nexus-payment-protocol, .revenue-infra-grid { grid-template-columns: 1fr; }
+  .signal-strip, .services-grid, .process-grid, .pricing-grid, .benchmark-grid, .governance-grid, .payment-link-grid, .request-payment-steps, .revenue-infra-grid { grid-template-columns: 1fr; }
   .signal-strip > div { min-height: 105px; }
   .service-card { min-height: 395px; }
   .section-block { padding-top: 5.5rem; }
