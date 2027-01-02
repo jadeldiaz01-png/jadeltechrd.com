@@ -21,7 +21,7 @@
   },
   "nexus_ai_automation_v0_3_0": {
     "agent_id": "nexus_ai_automation_v0.3.0",
-    "public_role": "Catalog capability description only; no verified live service router or evidence coordinator",
+    "public_role": "Private opportunity research and draft-preparation description only; not connected to public website intake, quotes, or payments; no verified live runtime",
     "public_mode": "CAPABILITY_DESCRIPTION_ONLY",
     "production_runtime": "NOT_ESTABLISHED",
     "runtime_interfaces": {
@@ -32,12 +32,8 @@
       "approval_console": null
     },
     "capabilities": [
-      "service_intake_briefing",
-      "service_routing",
       "opportunity_scoring",
       "proposal_draft_preparation",
-      "quote_payment_workflow_coordination",
-      "paypal_order_evidence_reconciliation",
       "work_order_generation",
       "support_ticket_triage",
       "lead_research_packet_preparation",
@@ -84,7 +80,7 @@
     ],
     "live_runtime_verified": false,
     "capabilities_status": "DESCRIPTIVE_ONLY_NOT_AVAILABILITY_EVIDENCE",
-    "runtime_interfaces_status": "REFERENCE_URLS_NOT_VERIFIED_AS_ACTIVE_RUNTIME"
+    "runtime_interfaces_status": "REFERENCE_URLS_ONLY; NO_ACTIVE_RUNTIME_OR_WEBSITE_INTAKE_CONNECTION_VERIFIED"
   },
   "currency": "USD",
   "pricing_semantics": {

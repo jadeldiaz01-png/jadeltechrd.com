@@ -20,7 +20,7 @@ Nexus automation profile: nexus_ai_automation_v0.3.0
 - AI governance and production readiness
 - Multi-agent orchestration
 - Revenue opportunity intelligence
-- Governed Nexus intake, quote, PayPal order, ledger, approval and work-order coordination
+- Nexus is a private, OFF capability description for opportunity research and draft preparation; it is not connected to this website’s intake, quotes, checkout, payments, or delivery.
 
 ## Interaction and authority
 
@@ -30,9 +30,9 @@ execution are not autonomous capabilities.
 
 The current commercial payment flow is human-controlled. Machine-payment
 capabilities are experimental/testnet until separately certified and promoted.
-nexus_ai_automation_v0.3.0 may prepare briefs, scoring, proposals, work orders,
-evidence packets and dashboards, but critical external actions require human
-approval and private runtime authorization.
+nexus_ai_automation_v0.3.0 is a private, OFF capability description only. No live
+website-intake connection, quote/payment workflow, receipt consumption, or external
+action is established. Any future private draft requires separate owner authorization.
 
 ## Agent interoperability
 

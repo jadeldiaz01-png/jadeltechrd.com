@@ -310,7 +310,7 @@
     "code_observations": [
       {
         "path": "agent-services.json",
-        "blob_sha": "136ef2051f5bd9764f6df730f1072ccf5ae3c50c",
+        "blob_sha": "686c0f435358cfd22ae68ce25fa4c96fa3b7db96",
         "fact": "Sales service is a CRM candidate; local access tests do not establish customer integration or operational availability",
         "id": "sales_public_catalog"
       },
