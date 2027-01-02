@@ -5,6 +5,12 @@ const IDEMPOTENCY_SESSION_KEY = `jadel-project-request-idempotency-v1:${window.l
 const ALLOWED_SERVICES = new Set([
   "architecture","support","sales","social","cineforge","meta","analytics","revenue","quant","governance","multiagent"
 ]);
+// Mirror the runtime's offer-to-service contract; the service-guide test checks the two together.
+const OFFER_SERVICE_IDS = new Map([
+  ["automation_blueprint", "architecture"],
+  ["whatsapp_support", "support"],
+  ["sales_lead_intelligence", "sales"],
+]);
 const UTM_ALLOWLISTS = {
   utm_source: new Set(["google", "bing", "linkedin", "workana", "upwork", "freelancer", "youtube", "facebook", "instagram", "referral"]),
   utm_medium: new Set(["organic", "referral", "social", "marketplace", "cpc"]),
@@ -113,7 +119,7 @@ function resetTurnstile() {
   updateSubmitState();
 }
 
-function attributionFromQuery() {
+function attributionFromQuery(services) {
   const params = new URLSearchParams(window.location.search);
   const bounded = (name) => String(params.get(name) || "").trim().slice(0, 120);
   const utm = (name) => {
@@ -122,7 +128,7 @@ function attributionFromQuery() {
   };
   const offerId = bounded("offer_id");
   return {
-    offer_id: /^[a-z][a-z0-9_]{0,63}$/.test(offerId) ? offerId : "",
+    offer_id: services.includes(OFFER_SERVICE_IDS.get(offerId)) ? offerId : "",
     utm_source: utm("utm_source"),
     utm_medium: utm("utm_medium"),
     utm_campaign: utm("utm_campaign"),
@@ -229,17 +235,17 @@ function explainRuntimeBlock(error) {
   updateSubmitState();
 }
 
-function payloadFromForm() {
+function payloadFromForm(services) {
   const data = new FormData(form);
   return {
     name: String(data.get("name") || "").trim(),
     email: String(data.get("email") || "").trim(),
     company: String(data.get("company") || "").trim(),
-    service_ids: selectedServices(),
+    service_ids: services,
     notes: String(data.get("notes") || "").trim(),
     locale: document.documentElement.lang || "es-DO",
     turnstile_token: turnstileToken,
-    ...attributionFromQuery(),
+    ...attributionFromQuery(services),
   };
 }
 
@@ -279,7 +285,7 @@ form?.addEventListener("submit", async (event) => {
         "content-type": "application/json",
         "idempotency-key": idempotencyKey,
       },
-      body: JSON.stringify(payloadFromForm()),
+      body: JSON.stringify(payloadFromForm(services)),
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
