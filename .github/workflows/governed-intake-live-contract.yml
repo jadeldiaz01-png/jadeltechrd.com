@@ -187,5 +187,6 @@ jobs:
           grep -Fq "frame-src https://challenges.cloudflare.com" <<<"$page"
           grep -Fq "form-action 'none'" <<<"$page"
           grep -Fq 'Enviar solicitud segura' <<<"$page"
-          grep -Fq 'no autoriza pagos' <<<"$page"
+          grep -Fq 'Enviar el formulario no crea un pago, contrato ni compromiso.' <<<"$page"
+          grep -Fq 'Enviar esta solicitud no genera un cobro, no acepta la cotización ni inicia un pago.' <<<"$page"
           echo 'INTAKE_SECURITY_POLICY=PASS'
