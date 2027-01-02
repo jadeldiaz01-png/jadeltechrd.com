@@ -206,7 +206,7 @@
     },
     {
       "id": "cineforge",
-      "name": "CineForge · candidato de video",
+      "name": "CineForge · Video Premium",
       "maturity": "REST_READ_CANDIDATE_PUBLISHING_HOLD",
       "pricing": {
         "unit": {

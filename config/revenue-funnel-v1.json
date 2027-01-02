@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "name": "Revenue Funnel v1",
   "status": "IMPLEMENTATION_CANDIDATE",
   "effective_date": "2026-09-20",
@@ -13,25 +13,6 @@
     "financial_and_trading_domains_independent": true
   },
   "offers": [
-    {
-      "id": "whatsapp_support",
-      "name": "Agente IA para WhatsApp, Soporte y Tickets",
-      "service_id": "support",
-      "landing_path": "/whatsapp-ia-empresas-rd.html",
-      "setup_price_usd": 900,
-      "monthly_price_usd": 149,
-      "primary_problem": "mensajes y solicitudes que requieren respuesta, clasificación y escalación humana",
-      "primary_outcomes": [
-        "respuesta consistente",
-        "clasificación y handoff humano",
-        "trazabilidad operativa"
-      ],
-      "seo_intent": [
-        "chatbot whatsapp inteligencia artificial republica dominicana",
-        "automatizacion whatsapp empresas republica dominicana",
-        "agente ia whatsapp empresas"
-      ]
-    },
     {
       "id": "automation_blueprint",
       "name": "Automatización de Procesos y Agentic Blueprint",
@@ -209,6 +190,25 @@
         "CAC within human-approved ceiling",
         "no active data-quality incident",
         "for Google Ads downstream optimization, selected conversion action has at least 15 conversions in the last 30 days"
+      ]
+    }
+  ],
+  "status_pages": [
+    {
+      "id": "whatsapp_support",
+      "service_id": "support",
+      "landing_path": "/whatsapp-ia-empresas-rd.html",
+      "maturity": "HOLD_NOT_OFFERED",
+      "acquisition_tracking": "NONE",
+      "must_state": [
+        "Esta capacidad permanece en revisión y no se ofrece como un servicio activo.",
+        "Estado comunicado: HOLD",
+        "no ofertado"
+      ],
+      "must_not_contain": [
+        "data-revenue-event=\"offer_cta_click\"",
+        "offer_id=whatsapp_support",
+        "/solicitar-proyecto.html?"
       ]
     }
   ]

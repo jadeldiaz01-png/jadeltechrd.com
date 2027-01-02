@@ -15,6 +15,7 @@ on:
       - "index.html"
       - "app.js"
       - "scripts/validate-revenue-funnel-v1.mjs"
+      - "tests/revenue-funnel-status-page.test.mjs"
       - "project-request.js"
       - "sitemap.xml"
       - ".github/workflows/revenue-funnel-v1.yml"
@@ -41,9 +42,17 @@ jobs:
           for page in whatsapp-ia-empresas-rd.html automatizacion-procesos-ia-rd.html agente-ventas-ia-rd.html; do
             grep -Fq 'Content-Security-Policy' "$page"
             grep -Fq 'rel="canonical"' "$page"
+          done
+          node --test tests/revenue-funnel-status-page.test.mjs
+          for page in automatizacion-procesos-ia-rd.html agente-ventas-ia-rd.html; do
             grep -Fq 'data-revenue-event="offer_cta_click"' "$page"
           done
-          grep -Fq 'offer_id=whatsapp_support&service_id=support' whatsapp-ia-empresas-rd.html
+          grep -Fq 'Estado comunicado: HOLD' whatsapp-ia-empresas-rd.html
+          grep -Fq 'no se ofrece como un servicio activo' whatsapp-ia-empresas-rd.html
+          if grep -Eq 'data-revenue-event="offer_cta_click"|offer_id=whatsapp_support|/solicitar-proyecto\.html\?' whatsapp-ia-empresas-rd.html; then
+            echo 'HOLD status page must not emit an offer conversion or direct quote CTA' >&2
+            exit 1
+          fi
           grep -Fq 'offer_id=automation_blueprint&service_id=architecture' automatizacion-procesos-ia-rd.html
           grep -Fq 'offer_id=sales_lead_intelligence&service_id=sales' agente-ventas-ia-rd.html
           grep -Fq 'params.get("offer_id")' revenue-funnel.js

@@ -11,6 +11,24 @@ const check = (m, c=catalog, r=readiness, g=registry) => validateSalesManifest(m
 
 test('contract matches immutable source blobs and pre-existing fail-closed public service', () => assert.equal(loadAndValidate(), true));
 test('baseline manifest validates', () => assert.equal(check(manifest),true));
+test('versioned contract separates public candidate maturity from internal pilot and keeps production blocked', () => {
+  assert.equal(manifest.schema_version, '2026-10-08.2');
+  assert.equal(manifest.claim.public_maturity, 'CRM_CANDIDATE_LOCAL_ACCESS_TESTS_ONLY');
+  assert.equal(manifest.claim.internal_capability_level, 'SUPERVISED_PILOT');
+  assert.equal(manifest.claim.operational_state, 'BLOCKED');
+  assert.equal(manifest.claim.production_ready, false);
+  assert.equal(manifest.claim.production_authorized, false);
+  assert.equal(manifest.claim.external_outreach_enabled, false);
+  assert.equal(manifest.claim.live_financial_execution_enabled, false);
+});
+test('rejects treating internal pilot as public candidate evidence or unblocking operation', () => {
+  const m=structuredClone(manifest);
+  m.claim.public_maturity='SUPERVISED_PILOT';
+  assert.throws(()=>check(m),/SALES_READINESS_FAIL/);
+  const promoted=structuredClone(manifest);
+  promoted.claim.operational_state='READY';
+  assert.throws(()=>check(promoted),/SALES_READINESS_FAIL/);
+});
 
 const forbidden = [
   ['production readiness without evidence', m => {m.claim.production_ready = true;}],

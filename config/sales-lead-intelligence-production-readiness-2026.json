@@ -1,5 +1,5 @@
 {
-  "schema_version": "2026-10-08.1",
+  "schema_version": "2026-10-08.2",
   "id": "sales-lead-intelligence-production-readiness",
   "service_id": "sales",
   "name": "Sales & Lead Intelligence",
@@ -13,7 +13,7 @@
     "source_readiness": "config/agent-production-readiness.json"
   },
   "claim": {
-    "public_maturity": "SUPERVISED_PILOT",
+    "public_maturity": "CRM_CANDIDATE_LOCAL_ACCESS_TESTS_ONLY",
     "operational_state": "BLOCKED",
     "production_ready": false,
     "production_authorized": false,
@@ -22,7 +22,8 @@
     "live_financial_execution_enabled": false,
     "max_autonomous_capital_usd": 0,
     "require_explicit_human_promotion": true,
-    "no_fabricated_customers_or_uplift": true
+    "no_fabricated_customers_or_uplift": true,
+    "internal_capability_level": "SUPERVISED_PILOT"
   },
   "architecture": {
     "default": "deterministic_workflow",
@@ -309,8 +310,8 @@
     "code_observations": [
       {
         "path": "agent-services.json",
-        "blob_sha": "47e0eca30beac9007cac2f53c6713b4e18127038",
-        "fact": "Sales service advertised only as SUPERVISED_PILOT",
+        "blob_sha": "136ef2051f5bd9764f6df730f1072ccf5ae3c50c",
+        "fact": "Sales service is a CRM candidate; local access tests do not establish customer integration or operational availability",
         "id": "sales_public_catalog"
       },
       {

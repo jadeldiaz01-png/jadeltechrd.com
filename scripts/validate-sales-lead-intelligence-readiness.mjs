@@ -10,9 +10,21 @@ const gitSha = (p) => execFileSync('git', ['hash-object', p], { encoding: 'utf8'
 const isSha = (s) => /^[a-f0-9]{40}$/.test(s || '');
 
 export function validateSalesManifest(m, publicCatalog, readiness, capabilityRegistry, verifyBlobs = false) {
-  eq(m.schema_version, '2026-10-08.1', 'schema version');
+  eq(m.schema_version, '2026-10-08.2', 'schema version');
   eq(m.service_id, 'sales', 'service id');
-  eq(m.claim?.public_maturity, 'SUPERVISED_PILOT', 'maturity must remain a supervised pilot');
+  const publicMaturityRank = {
+    HOLD_NOT_OFFERED: 0,
+    CRM_CANDIDATE_LOCAL_ACCESS_TESTS_ONLY: 1,
+    SUPERVISED_PILOT: 2
+  };
+  const internalMaturityRank = { SUPERVISED_PILOT: 2 };
+  if (!Number.isInteger(publicMaturityRank[m.claim?.public_maturity]) ||
+      !Number.isInteger(internalMaturityRank[m.claim?.internal_capability_level]) ||
+      publicMaturityRank[m.claim.public_maturity] > internalMaturityRank[m.claim.internal_capability_level]) {
+    fail('public maturity cannot exceed the reviewed internal capability level');
+  }
+  eq(m.claim?.public_maturity, 'CRM_CANDIDATE_LOCAL_ACCESS_TESTS_ONLY', 'public CRM maturity must remain candidate/local-only');
+  eq(m.claim?.internal_capability_level, 'SUPERVISED_PILOT', 'internal readiness level must remain separately identified');
   eq(m.claim?.operational_state, 'BLOCKED', 'not operationally certified');
   for (const prop of ['production_ready','production_authorized','external_outreach_enabled','auto_publish_enabled','live_financial_execution_enabled']) {
     eq(m.claim?.[prop], false, prop + ' must be false');
@@ -72,7 +84,7 @@ export function validateSalesManifest(m, publicCatalog, readiness, capabilityReg
     'commercial-runtime/src/service-pricing.mjs': 'sales_price_catalog'
   };
   const observedFacts = {
-    sales_public_catalog: 'Sales service advertised only as SUPERVISED_PILOT',
+    sales_public_catalog: 'Sales service is a CRM candidate; local access tests do not establish customer integration or operational availability',
     sales_capability_registry: 'Sales gates include CRM/contact policy/external campaign evidence',
     sales_readiness_gate: 'Sales promotion is BLOCKED; external campaign evidence missing',
     sales_price_catalog: 'Sales quote setup minimum 150000 cents; monthly exact 29900 cents'
