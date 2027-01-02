@@ -3,15 +3,29 @@ import fs from "node:fs";
 const cfg = JSON.parse(fs.readFileSync("config/revenue-funnel-v1.json", "utf8"));
 const fail = (m) => { console.error("REVENUE_FUNNEL_V1=FAIL", m); process.exit(1); };
 
-if (cfg.schema_version !== "1.0.0") fail("schema_version");
-if (!Array.isArray(cfg.offers) || cfg.offers.length !== 3) fail("exactly three offers required");
+if (cfg.schema_version !== "1.1.0") fail("schema_version");
+if (!Array.isArray(cfg.offers) || cfg.offers.length !== 2) fail("exactly two active funnel offers required");
 const ids = new Set(cfg.offers.map((x) => x.id));
-if (ids.size !== 3) fail("offer ids must be unique");
+if (ids.size !== 2) fail("active funnel offer ids must be unique");
 for (const offer of cfg.offers) {
   if (!offer.landing_path?.startsWith("/")) fail("landing path");
   if (!fs.existsSync(offer.landing_path.slice(1))) fail("missing landing " + offer.landing_path);
   if (!(offer.setup_price_usd > 0)) fail("setup price");
 }
+if (!Array.isArray(cfg.status_pages) || cfg.status_pages.length !== 1) fail("one explicit non-offer status page required");
+const statusPage = cfg.status_pages[0];
+if (statusPage.id !== "whatsapp_support" || statusPage.service_id !== "support" ||
+    statusPage.landing_path !== "/whatsapp-ia-empresas-rd.html" ||
+    statusPage.maturity !== "HOLD_NOT_OFFERED" || statusPage.acquisition_tracking !== "NONE") {
+  fail("status page identity/maturity/tracking contract");
+}
+if (!fs.existsSync(statusPage.landing_path.slice(1))) fail("missing status page " + statusPage.landing_path);
+if (cfg.offers.some(x => x.id === statusPage.id || x.service_id === statusPage.service_id)) fail("HOLD page cannot be an active funnel offer");
+const statusHtml = fs.readFileSync(statusPage.landing_path.slice(1), "utf8");
+for (const copy of statusPage.must_state || []) if (!statusHtml.includes(copy)) fail("status copy missing: " + copy);
+for (const forbidden of statusPage.must_not_contain || []) if (statusHtml.includes(forbidden)) fail("HOLD page contains commercial tracking/CTA: " + forbidden);
+const statusUrl = "https://jadeltechrd.com" + statusPage.landing_path;
+if (!fs.readFileSync("sitemap.xml", "utf8").includes(statusUrl)) fail("sitemap missing status page " + statusUrl);
 const allowedAnalyticsStates = new Set(["MEASUREMENT_ID_REQUIRED","MEASUREMENT_ID_CONFIRMED_PENDING_VALIDATION","CONTROLLED_VALIDATION_ACTIVE","TRANSPORT_VERIFIED_PENDING_GA_UI","ACTIVE"]);
 if (!allowedAnalyticsStates.has(cfg.analytics.activation_state)) fail("invalid analytics activation state");
 if (cfg.analytics.activation_state === "MEASUREMENT_ID_REQUIRED" && cfg.analytics.measurement_id !== null) fail("measurement id must be null when required");

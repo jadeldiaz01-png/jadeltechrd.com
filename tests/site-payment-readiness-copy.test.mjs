@@ -20,12 +20,13 @@ for (const [name, source] of surfaces) {
     assert.match(hero, /<b>Mapa \+ plan<\/b>/i);
     assert.match(hero, /<b>Construcción aparte<\/b>/i);
     assert.doesNotMatch(hero, /PayPal LIVE webhook|Evidence ledger|Payment evidence|Policy gate|ORCHESTRATOR/i);
-    assert.match(payments, /PayPal LIVE webhook|webhook (?:PayPal )?LIVE configurado/i);
-    assert.match(payments, /primera conciliación positiva|primera captura real/i);
+    assert.match(payments, /un pago se confirma solo al cotejar la orden, la cotización, el importe y la moneda/i);
+    assert.match(payments, /conciliación del primer pago real sigue pendiente de verificación/i);
     assert.doesNotMatch(source, /US\$14,800/);
-    assert.match(payments, /piloto de PayPal LIVE admite un pago único en USD de hasta US\$250 por cotización aprobada/i);
+    assert.match(payments, /Después de aceptar tu cotización, Jadel Tech RD te indicará las opciones de pago disponibles según el importe y el servicio/i);
+    assert.doesNotMatch(payments, /hasta US\$250 por cotización aprobada|límite técnico actual del piloto/i);
     assert.equal([...hero.matchAll(/class="console-state"/g)].length, 1);
-    assert.match(payments, /no se marca PAID sin coincidencia exacta|solo se marca PAID después de validar/i);
+    assert.match(payments, /un pago se confirma solo al cotejar la orden, la cotización, el importe y la moneda/i);
     assert.doesNotMatch(source, /webhook firmado y ledger de pagos pendientes de validación|webhook and ledger reconciliation not yet verified/i);
   });
 }
@@ -77,37 +78,47 @@ test("monthly public prices require explicit PayPal subscription approval", () =
   assert.ok(recurring.length > 0);
   assert.ok(recurring.every(id => discovery.services.some(service => service.id === id)));
   assert.ok(recurring.every(id => ('monthly' in SERVICE_PRICING_CATALOG[id]) || ('monthly_pack' in SERVICE_PRICING_CATALOG[id])));
-  assert.match(fallback, /suscripciones PayPal no están habilitadas/i);
-  assert.match(app, /suscripciones PayPal no están habilitadas/i);
+  assert.match(fallback, /No hay suscripciones automáticas/i);
+  assert.match(app, /No hay suscripciones automáticas/i);
 });
 
-const pilotEs = /piloto de PayPal LIVE admite un pago único en USD de hasta US\$250 por cotización aprobada\. No hay suscripciones automáticas/i;
-const pilotEn = /PayPal LIVE pilot supports a one-time USD payment of up to US\$250 per approved quote\. Automatic subscriptions are not available/i;
-
+const paymentEs = /Después de aceptar tu cotización, Jadel Tech RD te indicará las opciones de pago disponibles según el importe y el servicio\. Enviar esta solicitud no genera cobros/i;
+const paymentEn = /After you accept your quote, Jadel Tech RD will tell you which payment options are available for the amount and service\. Submitting (?:this|a) request does not create a charge/i;
 for (const path of ['index.html', 'app.js', 'solicitar-proyecto.html', 'en/request-project.html', 'en/index.html']) {
-  test(`${path} describes only the bounded quote-based pilot without implying a charge or certification`, () => {
+  test(`${path} gives quote-specific payment guidance without publishing a pilot cap`, () => {
     const source = fs.readFileSync(path, 'utf8');
-    assert.match(source, path.startsWith('en/') ? pilotEn : pilotEs);
-    assert.doesNotMatch(source, /14,800|checkout PayPal LIVE no está habilitado|PayPal LIVE checkout is not enabled|captura LIVE deshabilitada|cobro LIVE pendiente/i);
+    assert.match(source, path.startsWith('en/') ? paymentEn : paymentEs);
+    assert.doesNotMatch(source, /(?:pilot supports|piloto de PayPal LIVE admite).*?US\$250|technical limit|límite técnico actual|quotes above the limit|cotizaciones superiores/i);
     assert.doesNotMatch(source, /paypal\.me\/|paypal\.com\/(?:checkoutnow|ncp\/payment\/)/i);
     assert.doesNotMatch(source, /conciliación LIVE certificada|LIVE payment reconciliation is certified/i);
-    if (path.includes('request-project.html') || path.includes('solicitar-proyecto.html')) {
-      assert.match(source, /no crea una orden ni genera un cobro|does not create an order or charge you/i);
-    }
   });
 }
 
-for (const [path, count, heading, pending] of [
-  ['en/index.html', 1, 'The PayPal LIVE pilot', /Reconciliation of the first real payment is still pending\./],
-  ['en/request-project.html', 2, 'The PayPal LIVE pilot', /Reconciliation of the first real payment is still pending\./],
-  ['solicitar-proyecto.html', 2, 'El piloto de PayPal LIVE', /La conciliación del primer pago real sigue pendiente\./],
-]) {
-  test(`${path} discloses the pending first reconciliation in each pilot explanation`, () => {
+test('US$250 remains the Blueprint starting price and is not stated as a universal payment cap', () => {
+  assert.match(fallback, /Desde US\$250/);
+  assert.match(app, /Desde US\$250/);
+  for (const path of ['index.html', 'app.js', 'solicitar-proyecto.html', 'en/index.html', 'en/request-project.html']) {
     const source = fs.readFileSync(path, 'utf8');
-    const explanations = [...source.matchAll(/<(p|span)>([^<]+)<\/\1>/g)]
-      .map(([, , copy]) => copy)
-      .filter(copy => copy.startsWith(heading));
-    assert.equal(explanations.length, count);
-    for (const copy of explanations) assert.match(copy, pending);
+    assert.doesNotMatch(source, /(?:up to|hasta) US\$250 per (?:approved )?quote|(?:hasta|up to) US\$250 por cotización/i, path);
+  }
+});
+
+for (const [path, lang] of [
+  ['solicitar-proyecto.html', 'es'],
+  ['en/request-project.html', 'en'],
+]) {
+  test(`${path} keeps the same no-charge payment guidance in success and review panels`, () => {
+    const source = fs.readFileSync(path, 'utf8');
+    const copy = lang === 'en'
+      ? 'Jadel Tech RD will tell you which payment options are available for the amount and service'
+      : 'Jadel Tech RD te indicará las opciones de pago disponibles según el importe y el servicio';
+    const success = source.slice(source.indexOf('id="request-confirmation"'), source.indexOf('id="request-assurance"'));
+    const review = source.slice(source.indexOf('id="request-assurance"'));
+    assert.ok(success.includes(copy));
+    assert.ok(review.includes(copy));
+    assert.match(success, lang === 'en' ? /does not create a charge/i : /no genera cobros/i);
+    assert.match(review, lang === 'en' ? /does not create a charge/i : /no genera cobros/i);
+    assert.match(success, lang === 'en' ? /has not yet been verified/i : /sigue pendiente de verificación/i);
+    assert.match(review, lang === 'en' ? /has not yet been verified/i : /sigue pendiente de verificación/i);
   });
 }

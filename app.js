@@ -4,7 +4,6 @@
   const SERVICE_ID_PATTERN = /^[a-z0-9-]{1,64}$/;
   const MAX_INTAKE_SERVICES = 8;
   const CONTACT_EMAIL = "darklife_jadel@hotmail.com";
-  const NEXUS_AGENT = "nexus_ai_automation_v0.3.0";
   const services = [
     {
       id: "architecture",
@@ -24,10 +23,10 @@
       category: "business",
       icon: "◎",
       name: "Agente de Soporte & Tickets",
-      summary: "Chatbot y flujo de soporte con clasificación, base de conocimiento, escalación humana, trazabilidad y panel operativo.",
-      deliverables: ["Chat de soporte", "Gestión de tickets", "Escalación humana", "Dashboard"],
-      status: "available",
-      statusLabel: "Implementable",
+      summary: "SuperTicket permanece en HOLD. Se puede solicitar una evaluación de alcance, accesos requeridos y viabilidad técnica.",
+      deliverables: ["Revisión del flujo", "Revisión de accesos", "Requisitos de escalación humana", "Evaluación de viabilidad"],
+      status: "pilot",
+      statusLabel: "HOLD · evaluación de alcance únicamente",
       setup: 900,
       monthly: 149,
       priceLabel: "US$900 + US$149/mes"
@@ -37,10 +36,10 @@
       category: "business",
       icon: "↗",
       name: "Sales & Lead Intelligence",
-      summary: "Investigación de cuentas, calificación de oportunidades, preparación de outreach y seguimiento con aprobación antes de acciones externas.",
-      deliverables: ["Lead research", "Scoring", "Brief comercial", "Aprobaciones"],
+      summary: "Jadel Leads CRM es candidato. Las 14 pruebas locales de acceso reportadas no acreditan integración con clientes ni disponibilidad operativa.",
+      deliverables: ["Revisión de requisitos", "Integración por verificar", "Borradores revisados por personas", "Alcance bajo cotización"],
       status: "pilot",
-      statusLabel: "Piloto supervisado",
+      statusLabel: "Jadel Leads CRM · candidato",
       setup: 1500,
       monthly: 299,
       priceLabel: "Desde US$1,500 + US$299/mes"
@@ -50,10 +49,10 @@
       category: "media",
       icon: "◉",
       name: "Social Trend Intelligence",
-      summary: "Detección y ranking de tendencias con normalización de métricas, frescura, fit por plataforma, derechos y revisión de políticas.",
-      deliverables: ["Trend scoring", "Creative brief", "Rights review", "Feedback loop"],
+      summary: "Fuentes, permisos de acceso y derechos de contenido requieren revisión antes de ofrecer monitoreo o publicación.",
+      deliverables: ["Revisión de fuentes", "Revisión de permisos", "Revisión de derechos", "Alcance bajo cotización"],
       status: "pilot",
-      statusLabel: "Piloto supervisado",
+      statusLabel: "Evaluación y cotización",
       setup: 750,
       monthly: 199,
       priceLabel: "US$750 + US$199/mes"
@@ -89,10 +88,10 @@
       category: "data",
       icon: "▦",
       name: "Dashboards & Decision Intelligence",
-      summary: "Diseño de KPIs y dashboards ejecutivos u operativos con validación de fuentes, trazabilidad de métricas y alertas para convertir datos de negocio en decisiones accionables.",
-      deliverables: ["Definición de KPIs", "Dashboard ejecutivo y operativo", "Calidad y trazabilidad", "Alertas y exportación"],
-      status: "available",
-      statusLabel: "Implementable",
+      summary: "No se afirma que exista un dashboard instalado ni acceso a datos del cliente; las fuentes y el alcance se revisan antes de cotizar.",
+      deliverables: ["Revisión de fuentes", "Definición de alcance", "Propuesta de métricas", "Cotización antes de implementación"],
+      status: "pilot",
+      statusLabel: "Evaluación y cotización",
       setup: 650,
       monthly: 99,
       priceLabel: "Desde US$650 + US$99/mes"
@@ -102,10 +101,10 @@
       category: "automation",
       icon: "$",
       name: "Revenue Opportunity Intelligence",
-      summary: "Descubrimiento, evaluación y reconciliación de oportunidades legítimas con evidencia, costes atribuidos y autoridad financiera cerrada por defecto.",
-      deliverables: ["Opportunity scoring", "Cost model", "Evidence ledger", "Approval gates"],
+      summary: "Jadel Tech RD revisa el alcance y confirma ajuste, entregables e importe antes de cualquier compromiso. No se prometen ingresos.",
+      deliverables: ["Revisión de alcance", "Evaluación de requisitos", "Cotización humana si procede", "Seguimiento por Jadel Tech RD"],
       status: "pilot",
-      statusLabel: "Piloto · sin promesas de ingresos",
+      statusLabel: "Evaluación y cotización",
       setup: 1800,
       monthly: 349,
       priceLabel: "Desde US$1,800 + US$349/mes"
@@ -421,7 +420,7 @@
           <div>
             <div class="eyebrow">Pagos</div>
             <h2>Pago PayPal vinculado a una cotización aprobada.</h2>
-            <p>Primero envía tu solicitud para confirmar alcance, precio y entregables. El piloto de PayPal LIVE admite un pago único en USD de hasta US$250 por cotización aprobada. No hay suscripciones automáticas. No envíes dinero hasta recibir el checkout PayPal vinculado a tu cotización aprobada. Solo se marca PAID después de validar la firma del evento y conciliar orden, cotización, importe y moneda.</p>
+            <p>Cada servicio tiene su propio alcance e importe; Jadel Tech RD los confirma en una cotización. Después de aceptar tu cotización, Jadel Tech RD te indicará las opciones de pago disponibles según el importe y el servicio. Si PayPal está disponible para el importe y el servicio de tu cotización aceptada, Jadel Tech RD te indicará el checkout PayPal vinculado a tu cotización aceptada. Enviar esta solicitud no genera cobros. No hay suscripciones automáticas. Usa únicamente las opciones vinculadas a tu cotización aceptada. La conciliación del primer pago real sigue pendiente de verificación; un pago se confirma solo al cotejar la orden, la cotización, el importe y la moneda. Los 11 servicios permiten solicitar una cotización.</p>
           </div>
           <div class="payment-actions">
             <a class="button primary full" href="/solicitar-proyecto.html">Solicitar cotización</a>
@@ -429,11 +428,11 @@
             <span>No envíes fondos a un enlace genérico: utiliza únicamente el checkout emitido para tu cotización aprobada.</span>
           </div>
         </div>
-        <div class="nexus-payment-protocol reveal" aria-label="Protocolo operativo Nexus">
-          <div><span>AUTO</span><strong>Selección y brief</strong><small>el configurador prepara alcance y servicios.</small></div>
-          <div><span>HITL</span><strong>Cotización aprobada</strong><small>alcance, importe y entregables se aceptan antes del checkout.</small></div>
-          <div><span>PAY</span><strong>Checkout PayPal</strong><small>cada orden queda vinculada a quote_id y payment_order_id verificables.</small></div>
-          <div><span>OPS</span><strong>${NEXUS_AGENT}</strong><small>webhook PayPal LIVE configurado y firma inválida rechazada; primera conciliación positiva con captura real pendiente. No se marca PAID sin coincidencia exacta.</small></div>
+        <div class="request-payment-steps reveal" aria-label="Flujo de solicitud, cotización y pago con revisión humana">
+          <div><span>01</span><strong>Solicitud</strong><small>Comparte el alcance que quieres evaluar; el formulario no crea un cobro.</small></div>
+          <div><span>02</span><strong>Revisión de Jadel Tech RD</strong><small>El equipo revisa la solicitud y confirma si puede atender el alcance.</small></div>
+          <div><span>03</span><strong>Cotización individual</strong><small>Antes de decidir, revisas el alcance, los entregables y el importe propuestos.</small></div>
+          <div><span>04</span><strong>Pago vinculado</strong><small>Después de aceptar tu cotización, Jadel Tech RD te indicará las opciones de pago disponibles según el importe y el servicio. Enviar esta solicitud no genera cobros.</small></div>
         </div>
       </section>
 
@@ -443,18 +442,18 @@
             <div class="eyebrow">Infraestructura comercial</div>
             <h2>Solicitudes activas; verificación positiva del pago pendiente.</h2>
           </div>
-          <p>Recibimos solicitudes para todos los servicios. El piloto de PayPal LIVE admite un pago único en USD de hasta US$250 por cotización aprobada. No hay suscripciones automáticas. Las cotizaciones fuera del piloto se revisan por separado.</p>
+          <p>Recibimos solicitudes de evaluación y cotización para las once capacidades; esto no confirma disponibilidad ni entrega. Jadel Tech RD revisa cada cotización por su alcance, servicio e importe y confirma las opciones de pago disponibles después de su aceptación.</p>
         </div>
         <div class="revenue-infra-grid reveal" aria-label="Capas de infraestructura para ingresos">
-          <article><span>01</span><strong>Checkout alojado</strong><p>El enlace de pago se emite para una cotización aprobada. El comprador autoriza el pago en PayPal.</p><small>Piloto · un pago único por cotización</small></article>
+          <article><span>01</span><strong>Checkout alojado</strong><p>El enlace de pago se emite para una cotización aprobada. El comprador autoriza el pago en PayPal.</p><small>Opciones indicadas después de aceptar la cotización</small></article>
           <article><span>02</span><strong>Intake verificable</strong><p>Formulario con Turnstile, límites, idempotencia y workflow durable antes de crear compromisos.</p><small>Activo con gates fail-closed</small></article>
           <article><span>03</span><strong>Ledger de pagos</strong><p>El webhook LIVE y el rechazo de firmas inválidas están verificados. La primera conciliación positiva con una captura real sigue pendiente antes de confirmar el ledger y la entrega.</p><small>Primera conciliación positiva pendiente</small></article>
-          <article><span>04</span><strong>Operación de agentes</strong><p>Nexus coordina briefs, scoring, tareas y reportes; no ejecuta pagos salientes, contratos, publicaciones ni trading real.</p><small>Supervisado</small></article>
+          <article><span>04</span><strong>Seguimiento humano</strong><p>Jadel Tech RD confirma los siguientes pasos después de revisar el alcance y la cotización; no se promete una entrega antes de esa revisión.</p><small>Revisión antes de cualquier compromiso</small></article>
         </div>
         <div class="revenue-state-strip reveal">
-          <div><span>ACTIVO</span><strong>Solicitudes abiertas · piloto PayPal LIVE hasta US$250</strong></div>
-          <div><span>PRÓXIMO</span><strong>PayPal LIVE configurado · primera conciliación positiva pendiente</strong></div>
-          <div><span>GATE</span><strong>Sin evidencia humana, no hay fulfillment automático</strong></div>
+          <div><span>OPCIONES DE PAGO</span><strong>Se confirman según el importe y el servicio</strong></div>
+          <div><span>COTIZACIÓN</span><strong>El importe del servicio se confirma por separado</strong></div>
+          <div><span>COTIZACIÓN</span><strong>El importe se revisa antes de indicar opciones de pago</strong></div>
         </div>
       </section>
 
@@ -655,9 +654,9 @@
     const maxSelectedServices = 8;
 
     const buildBrief = (chosen, setup, monthly) => [
-      "Jadel Tech RD · Solicitud Nexus",
+      "Jadel Tech RD · Solicitud de proyecto",
       "",
-      `Agente operativo: ${NEXUS_AGENT}`,
+      "Coordinación: equipo de Jadel Tech RD",
       "Formato de pago: PayPal con confirmación humana de alcance",
       "",
       ...chosen.map((service) => `- ${service.name} (${service.statusLabel})`),
